@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatLine } from "@/server/goose-chat/schema";
 import type { ComposePhase } from "./flow";
+import { useAutoGrow } from "./useAutoGrow";
 import { useSpeechInput } from "./useSpeechInput";
 
 type Props = {
@@ -25,6 +26,9 @@ const PLACEHOLDER: Partial<Record<ComposePhase, string>> = {
 export function Composer({ phase, transcript, options, error, onSay, onListening }: Props) {
   const [text, setText] = useState("");
   const listRef = useRef<HTMLOListElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  // One line when short; grows to about five lines, then scrolls.
+  useAutoGrow(inputRef, text, 132);
   const voice = useSpeechInput(setText);
   const busy = phase === "thinking" || phase === "searching" || phase === "releasing";
   const hidden = phase === "review" || phase === "releasing" || phase === "released";
@@ -94,22 +98,31 @@ export function Composer({ phase, transcript, options, error, onSay, onListening
             e.preventDefault();
             submit(text);
           }}
-          className="paper flex items-center gap-2 rounded-full py-2 pl-6 pr-2"
+          className="paper flex items-end gap-2 rounded-[1.75rem] py-2 pl-6 pr-2"
         >
           <label htmlFor="goose-composer" className="sr-only">
             Message to Goose
           </label>
-          <input
+          <textarea
+            ref={inputRef}
             id="goose-composer"
+            rows={1}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter sends, Shift+Enter adds a line; never mid-composition (IME).
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submit(text);
+              }
+            }}
             onFocus={() => onListening?.(true)}
             onBlur={() => onListening?.(false)}
             disabled={busy}
             maxLength={2000}
             autoComplete="off"
             placeholder={PLACEHOLDER[phase] ?? PLACEHOLDER.idle}
-            className="min-w-0 flex-1 bg-transparent py-1.5 text-[17px] text-ui-ink placeholder:text-ui-muted focus:outline-none disabled:opacity-70"
+            className="min-w-0 flex-1 resize-none self-center bg-transparent py-1.5 text-[17px] leading-snug text-ui-ink placeholder:text-ui-muted focus:outline-none disabled:opacity-70"
           />
           {voice.supported && (
             <button

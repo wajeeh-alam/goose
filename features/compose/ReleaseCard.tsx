@@ -1,6 +1,6 @@
 "use client";
 import { GooseAvatar } from "@/features/world/GooseAvatar";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Candidate } from "@/shared/contracts";
 import type { ExpiryChoice } from "@/server/bottles/expiry";
 import { summarizeReach } from "@/server/bottles/preview";
@@ -8,6 +8,7 @@ import { ExpiryPicker } from "./ExpiryPicker";
 import { MAX_RECIPIENTS, type ComposeAction, type ComposeState } from "./flow";
 import { MatchResearchPanel } from "@/features/world/islands/MatchResearchPanel";
 import { routeLine, whyBullets } from "./matchCopy";
+import { useAutoGrow } from "./useAutoGrow";
 
 function InkIcon({ kind }: { kind: "people" | "clock" }) {
   return (
@@ -50,6 +51,9 @@ function expiryText(e: ExpiryChoice) {
 export function ReleaseCard({ state, dispatch, onRelease, blocker, research = false }: Props) {
   const [editExpiry, setEditExpiry] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  // The whole message always shows; on a short screen the card scrolls, never a box inside it.
+  useAutoGrow(bodyRef, state.body, Number.POSITIVE_INFINITY);
   const { result } = state;
   if (!result) return null;
   const releasing = state.phase === "releasing";
@@ -64,7 +68,7 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
       className="pointer-events-auto mx-auto flex max-h-[60dvh] w-full max-w-md flex-col overflow-hidden paper rounded-[1.75rem] md:max-h-[calc(100dvh-5rem)] text-ui-ink"
     >
       {/* On phones the card is capped so the islands stay in view; the details scroll, the button doesn't. */}
-      <div className="min-h-0 overflow-y-auto px-5 pt-4">
+      <div className="min-h-0 overflow-y-auto px-5 pt-4 [scrollbar-gutter:stable]">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-xl">{empty ? "No one to carry this to yet" : "Your message is ready"}</h2>
           {isFixture && <span className="rounded-full bg-lavender-haze/40 px-2 py-0.5 text-[10px] text-ui-ink">demo data</span>}
@@ -79,6 +83,7 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
             <label className="mt-3 block">
               <span className="sr-only">Message</span>
               <textarea
+                ref={bodyRef}
                 value={state.body}
                 onChange={(e) => dispatch({ type: "edit_body", body: e.target.value })}
                 rows={3}
