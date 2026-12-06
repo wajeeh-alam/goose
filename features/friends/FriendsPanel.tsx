@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/features/onboarding/api";
-import { QrCode } from "@/features/invite/ShareInvite";
+import { QrCode, shareableUrl } from "@/features/invite/ShareInvite";
+import { copyText } from "@/lib/device";
 import { GooseAvatar } from "@/features/world/GooseAvatar";
 
 type Item = { friendshipId: string; profileId: string; displayName: string; since: string | null };
@@ -46,8 +47,9 @@ export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   async function inviteNew() {
     setNote(null);
     try {
-      const r = await api<{ code: string }>("/api/friendships/invites", { method: "POST", body: {} });
-      setJoinLink(`${window.location.origin}/join/${r.code}`);
+      const r = await api<{ code: string; joinUrl?: string }>("/api/friendships/invites", { method: "POST", body: {} });
+      // The server's link uses this computer's Wi-Fi address in dev, so a phone can scan it.
+      setJoinLink(r.joinUrl ? shareableUrl(r.joinUrl) : `${window.location.origin}/join/${r.code}`);
     } catch (e) {
       setNote(e instanceof ApiError ? e.message : "Couldn't make an invite");
     }
@@ -93,7 +95,7 @@ export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           <div className="space-y-1">
             <QrCode value={joinLink} caption="Scan with a phone camera to join Goose." />
             <p className="flex items-center justify-center gap-2 text-xs">
-              <button onClick={() => navigator.clipboard?.writeText(joinLink)} className="underline">Copy link</button>
+              <button onClick={() => void copyText(joinLink)} className="underline">Copy link</button>
             </p>
           </div>
         )}
@@ -106,7 +108,7 @@ export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
             <p>Give this one-time code to one friend. It works once and expires {new Date(invite.expiresAt).toLocaleDateString()}.</p>
             <p className="flex items-center gap-2">
               <code className="paper-field rounded px-2 py-1 font-mono text-xs break-all">{invite.code}</code>
-              <button onClick={() => navigator.clipboard?.writeText(invite.code)} className="underline">Copy</button>
+              <button onClick={() => void copyText(invite.code)} className="underline">Copy</button>
             </p>
           </div>
         ) : (

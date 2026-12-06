@@ -36,6 +36,8 @@ Every first milestone above is merged. The goal now is the two-minute demo in sp
 
 **Hosted bottles 2026-12-05 (lane/w2-hosted-bottles):** the Render site (goose-5fsb.onrender.com) answered 503 on every bottle route because production had no bottle wiring. Production now runs the real `RealBottleService` on Postgres (`PgBottleRepo`, J2's Postgres delivery store), and release is checked only against the sender's own real discovery run. Still 503 if storage isn't Postgres.
 
+**Phones on demo Wi-Fi 2026-12-05 (Wajeeh):** demo day is now just `pnpm dev` and `http://localhost:3000` on the laptop. In dev, links people open on another device (invite, forward, join QR) use the laptop's Wi-Fi address (`server/public-url.ts`; production and tests unchanged). Phones over plain `http` had no `crypto.randomUUID` or async clipboard, which crashed the invite page; `lib/device.ts` (`newId`, `copyText`) replaces them. This touched J2 files (James, please pull): `server/delivery/context.ts` (`appUrl`), `features/inbox/Inbox.tsx`, `features/inbox/Conversation.tsx`, `features/invite/InviteLanding.tsx`, `features/invite/ShareInvite.tsx`; and J1: `app/api/friendships/invites/route.ts` (returns `joinUrl`), `features/friends/FriendsPanel.tsx`.
+
 **Wajeeh (W1/W2)**
 
 The lake and island backgrounds render on separate layers with the original artwork and animation. Island dragging updates the camera once per animation frame without rerendering the scene. Signed-in home loads reuse the first session response.

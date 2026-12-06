@@ -1,6 +1,7 @@
 "use client";
 import { EmptyState } from "@/features/world/EmptyState";
 import { useEffect, useMemo, useState } from "react";
+import { newId } from "@/lib/device";
 import type { ForwardRequestView } from "@/shared/contracts";
 import { api, ApiError, type SessionInfo } from "@/features/onboarding/api";
 import { ForwardCard } from "@/features/invite/ForwardCard";
@@ -123,7 +124,7 @@ export function Inbox({ session, onArrival, openRequest }: {
 
 function Letter({ letter, onDone }: { letter: IncomingLetter; onDone: (conversationId?: string) => void }) {
   const [text, setText] = useState("");
-  const [nonce] = useState(() => crypto.randomUUID());
+  const [nonce] = useState(() => newId());
   const [error, setError] = useState<string | null>(null);
   async function reply(e: React.FormEvent) {
     e.preventDefault();
