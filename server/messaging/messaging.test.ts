@@ -71,6 +71,18 @@ describe("messaging", () => {
     expect((await h.ctx.messaging.listConversations(target))[0].connected).toBe(true);
   });
 
+  it("someone the intermediary picked on their own stays anonymous to the sender", async () => {
+    const h = harness();
+    await h.release();
+    const [fr] = await h.ctx.store.listForwardRequests({});
+    const [inv] = await h.ctx.delivery.accept(as("demo_friend_b"), { id: fr.id }, [{ candidateRowId: null, confirmedKnown: true, label: "Sam from climbing" }]);
+    const guest = await h.verifiedGuest("sam@x.co");
+    const { deliveryId } = await h.ctx.delivery.redeemInvite(guest, h.tokenOf(inv.url));
+    await h.ctx.delivery.reply(guest, deliveryId, "hi", "n");
+    const [summary] = await h.ctx.messaging.listConversations(FIXTURE_ACTORS.sender);
+    expect(summary.title).toBe("Someone your goose reached");
+  });
+
   it("a guest can't connect until they create an account", async () => {
     const h = harness();
     await h.release();
@@ -83,6 +95,10 @@ describe("messaging", () => {
     await expect(h.ctx.messaging.requestConnection(guest, conversationId)).rejects.toThrow(/account/);
     await expect(h.ctx.messaging.requestConnection(FIXTURE_ACTORS.sender, conversationId)).rejects.toThrow(/haven't created/);
     const [summary] = await h.ctx.messaging.listConversations(FIXTURE_ACTORS.sender);
-    expect(summary.title).toBe("Someone your goose reached");
+    // The sender sees the public @handle they already saw when releasing; the guest sees no name for them.
+    expect(summary.title).toBe(view.suggestions[0].label);
+    expect(summary.title).toMatch(/^@/);
+    const [guestSide] = await h.ctx.messaging.listConversations(guest);
+    expect(guestSide.title).not.toBe(view.suggestions[0].label);
   });
 });
