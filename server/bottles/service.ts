@@ -36,7 +36,18 @@ export type BottleServiceDeps = {
   events: EventPublisher;
   now?: () => Date;
   newId?: () => string;
+  /** Most bottles one sender may release in any rolling 24 hours. Default: `releasesPerDayFromEnv()`. */
+  releasesPerDay?: number;
 };
+
+export const DEFAULT_RELEASES_PER_DAY = 20;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** GOOSE_BOTTLES_PER_DAY (1–1000), else the default. Keeps one account from spraying bottles at many people. */
+export function releasesPerDayFromEnv(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.GOOSE_BOTTLES_PER_DAY);
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : DEFAULT_RELEASES_PER_DAY;
+}
 
 export type Liveness = { live: true; bottle: Bottle } | { live: false; reason: "not_found" | "expired" | "withdrawn" | "draft" };
 
@@ -90,6 +101,7 @@ export class RealBottleService implements BottleService {
       throw new BottleError("invalid", e instanceof ExpiryError ? e.message : "invalid expiry");
     }
 
+    await this.assertUnderDailyLimit(senderId, now);
     const candidates = await this.resolveCandidates(actor, senderId, input);
     const record: BottleRecord = {
       id: this.newId(), senderId, body, audienceDescription: input.draft.audienceDescription.trim(),
@@ -110,6 +122,16 @@ export class RealBottleService implements BottleService {
     this.deps.events.publish({ type: "bottle.released", bottleId: record.id, scope: [senderId], payload: { expiresAt: record.expiresAt!, deliveryCount: candidates.length } });
     await this.createDeliveries(record, candidates);
     return { bottleId: record.id, status: record.status };
+  }
+
+  /** Rolling 24 h cap per sender. Withdrawn and expired bottles still count: they were released. */
+  private async assertUnderDailyLimit(senderId: string, now: Date) {
+    const limit = this.deps.releasesPerDay ?? releasesPerDayFromEnv();
+    const since = now.getTime() - DAY_MS;
+    const recent = (await this.deps.repo.listBySender(senderId)).filter((b) => b.releasedAt && new Date(b.releasedAt).getTime() > since);
+    if (recent.length >= limit) {
+      throw new BottleError("rate_limited", `You've released ${limit} bottles in the last 24 hours. Let these ones travel first.`);
+    }
   }
 
   /** Same idempotency key again: finish any delivery step still owed, never duplicate. */

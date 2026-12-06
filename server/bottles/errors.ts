@@ -1,5 +1,5 @@
 /** Typed errors for the bottle lane. Route handlers map `code` to an HTTP status. */
-export type BottleErrorCode = "unauthorized" | "forbidden" | "not_found" | "invalid" | "expired" | "conflict" | "unavailable";
+export type BottleErrorCode = "unauthorized" | "forbidden" | "not_found" | "invalid" | "expired" | "conflict" | "unavailable" | "rate_limited";
 
 export class BottleError extends Error {
   constructor(public code: BottleErrorCode, message: string) {
@@ -16,4 +16,5 @@ export const HTTP_STATUS: Record<BottleErrorCode, number> = {
   expired: 410,
   conflict: 409,
   unavailable: 503,
+  rate_limited: 429,
 };
