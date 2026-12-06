@@ -143,6 +143,14 @@ describe("swarm on the extended demo network", () => {
     expect(result.status).toBe("partial");
     expect(Date.now() - t).toBeLessThan(3000);
   });
+
+  it("is partial, not completed, when the deadline hits while choosing networks", async () => {
+    // Slow first-degree lookups: the deadline lands before any worker starts.
+    const { result } = await setup({ extended: true, providerOpts: { latencyMs: 120 }, limits: { deadlineMs: 250 } }).run();
+    expect(result.usage.workers).toBe(0);
+    expect(result.status).toBe("partial");
+    expect(result.limitations.some((l) => /time limit/.test(l))).toBe(true);
+  });
 });
 
 /** Scripted Claude: each call returns the next scripted turn. */

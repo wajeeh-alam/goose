@@ -86,7 +86,12 @@ export async function runSwarm(input: SwarmInput): Promise<SwarmResult> {
   }
   if (selected.length === 0 || input.signal.aborted) {
     await Promise.all(pending);
-    return { candidates: [], limitations, workersLaunched: 0, partial: limitations.some((l) => l.code === "provider_failed"), routeLabels };
+    // Stopped while still choosing networks (deadline or cancel): research didn't finish, so the run is partial.
+    if (input.signal.aborted && input.signal.reason !== "user") {
+      limitations.push({ code: "deadline_reached", message: "Research hit its time limit; showing what was verified so far." });
+    }
+    const partial = input.signal.aborted || limitations.some((l) => l.code === "provider_failed");
+    return { candidates: [], limitations, workersLaunched: 0, partial, routeLabels };
   }
 
   const registry = new CandidateRegistry(input.now);
