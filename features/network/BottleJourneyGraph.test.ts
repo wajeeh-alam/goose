@@ -19,7 +19,7 @@ describe("bottle journey graph", () => {
       route({ deliveryId: "d2", target: null, status: "link_issued" }),
       route({ deliveryId: "d3", channel: "in_app", via: "Jay", target: "Ricky Patel", status: "replied" }),
     ]);
-    expect(nodes.map((n) => n.id)).toEqual(["you", "via:Sunny", "via:Jay", "t:d1", "t:d2", "t:d3"]);
+    expect(nodes.map((n) => n.id)).toEqual(["you", "via:Sunny", "via:Jay", "t:d1", "t:d2", "t:d3", "spacer"]);
     expect(nodes.find((n) => n.id === "t:d2")!.data.label).toBe("Someone");
     expect(edges.filter((e) => e.source === "you").map((e) => e.target)).toEqual(["via:Sunny", "via:Jay"]);
     expect(edges.find((e) => e.target === "t:d3")!.source).toBe("via:Jay");

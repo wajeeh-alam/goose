@@ -84,6 +84,9 @@ export function layoutBottleJourney(routes: RouteStatus[]): JourneyLayout {
       style: { stroke: e.stroke, strokeOpacity: e.opacity, strokeWidth: e.width, strokeDasharray: e.dash },
     });
   });
+  // Labels hang outside their dots and fitView only sees the dots: an invisible spacer keeps the
+  // right-hand names from being clipped.
+  nodes.push({ id: "spacer", type: "dot", position: { x: colX.target + 80, y: 0 }, data: { label: "", size: 1, fill: "transparent" }, ariaHidden: true } as DotNode);
   return { nodes, edges };
 }
 
