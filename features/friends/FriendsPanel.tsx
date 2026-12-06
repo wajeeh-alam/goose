@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError } from "@/features/onboarding/api";
 import { QrCode } from "@/features/invite/ShareInvite";
+import { GooseAvatar } from "@/features/world/GooseAvatar";
 
 type Item = { friendshipId: string; profileId: string; displayName: string; since: string | null };
 type List = { friends: Item[]; incoming: Item[]; outgoing: Item[] };
@@ -72,7 +73,17 @@ export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
         <h3 className="font-display text-base">Your flock</h3>
         {!list && <p className="text-ui-muted">Loading…</p>}
         {list?.friends.length === 0 && <p className="text-ui-muted">No friends yet. Share your code with someone you know.</p>}
-        <ul className="space-y-1">{list?.friends.map((f) => <li key={f.friendshipId}>{f.displayName}</li>)}</ul>
+        <ul className="space-y-1.5 pt-1">
+          {list?.friends.map((f) => (
+            <li key={f.friendshipId} className="paper-flat flex items-center gap-3 rounded-xl px-2.5 py-2">
+              <GooseAvatar name={f.displayName} className="size-9" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-display text-[15px]">{f.displayName}</span>
+                <span className="block text-[11px] text-ui-muted">{f.since ? `Friends since ${new Date(f.since).toLocaleDateString([], { month: "short", day: "numeric" })}` : "On your islands"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
         {list && list.outgoing.length > 0 && <p className="text-xs text-ui-muted">Waiting on: {list.outgoing.map((f) => f.displayName).join(", ")}</p>}
       </div>
       <div className="paper space-y-2 rounded-xl p-3">

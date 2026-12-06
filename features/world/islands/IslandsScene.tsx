@@ -19,7 +19,23 @@ import { ScenePlate } from "../ScenePlate";
 import type { Island as ResearchIsland } from "../sceneMachine";
 import { BridgeArt, Island, IslandDefs, IslandPlate, ISLAND_CSS, rng } from "./art";
 import { MatchResearchPanel, platformName, ReasonList, type Result as ResearchResult } from "./MatchResearchPanel";
-import { bounds, CENTER, layoutIslands, mutualSpots, scoutSpots, SQUASH, type IslandSpot, type Person } from "./layout";
+import { bounds, CENTER, layoutIslands, mutualSpots, scoutSpots, SQUASH, type IslandSpot, type Person, signIconFor, type SignIcon } from "./layout";
+import iconCode from "@/assets/world/islands/icons/code.webp";
+import iconArt from "@/assets/world/islands/icons/art.webp";
+import iconMusic from "@/assets/world/islands/icons/music.webp";
+import iconBooks from "@/assets/world/islands/icons/books.webp";
+import iconSport from "@/assets/world/islands/icons/sport.webp";
+import iconFilm from "@/assets/world/islands/icons/film.webp";
+import iconGarden from "@/assets/world/islands/icons/garden.webp";
+import iconCooking from "@/assets/world/islands/icons/cooking.webp";
+import iconGames from "@/assets/world/islands/icons/games.webp";
+import iconPitch from "@/assets/world/islands/icons/pitch.webp";
+import iconRunning from "@/assets/world/islands/icons/running.webp";
+import iconStar from "@/assets/world/islands/icons/star.webp";
+import iconCity from "@/assets/world/islands/icons/city.webp";
+import iconPeople from "@/assets/world/islands/icons/people.webp";
+import iconYoga from "@/assets/world/islands/icons/yoga.webp";
+import iconHeart from "@/assets/world/islands/icons/heart.webp";
 import { SWARM_CSS, SwarmLayer, type SwarmAnchor } from "./swarm";
 
 type IslandsData = { me: Person; friends: Person[] };
@@ -62,6 +78,14 @@ export function IslandsScene({ found, foundRunId = null, goal = null, research, 
   // only on when the islands don't fit, and never lifts an island above the horizon.
   const frame = useRef<{ b: ReturnType<typeof bounds>; left: number; right: number; top: number; bottom: number } | null>(null);
   const [pannable, setPannable] = useState(false);
+  // Tall (phone) screens may zoom out further, so the whole arc fits the width instead of being cropped.
+  const [tall, setTall] = useState(false);
+  useEffect(() => {
+    const check = () => { const el = svgRef.current; setTall(!!el && el.clientHeight > el.clientWidth * 1.1); };
+    check();
+    window.addEventListener("resize", check);
+    return () => window.removeEventListener("resize", check);
+  }, []);
   const drag = useRef<{ pointerId: number; x: number; y: number; origin: Camera; unitsPerPixel: number; next: Camera } | null>(null);
   const dragged = useRef(false);
   /** Island under the pointer, with where to show its preview (px inside the scene). */
@@ -149,7 +173,7 @@ export function IslandsScene({ found, foundRunId = null, goal = null, research, 
   // Fit the camera whenever the set of islands changes.
   // Room is kept for a full fan of scout islets around each go-between, so the camera doesn't jump as they appear.
   const anchorFit = anchors.map((a) => `${a.slot}@${Math.round(a.x)},${Math.round(a.y)}`).join("|");
-  const fitKey = islands.map((i) => i.key).join("|") + "#" + anchorFit + (rightPanel ? "#panel" : "");
+  const fitKey = islands.map((i) => i.key).join("|") + "#" + anchorFit + (rightPanel ? "#panel" : "") + (tall ? "#tall" : "");
   useEffect(() => {
     if (!islands.length) return;
     const scouts = anchors.flatMap((a) => scoutSpots(a, 10)).map((p) => ({ ...p, key: "", kind: "found" as const, label: "", interests: [], seed: 0 }));
@@ -168,7 +192,7 @@ export function IslandsScene({ found, foundRunId = null, goal = null, research, 
     const room = panel ? vw * 0.5 : vw - 70;
     const midX = panel ? x0 + vw * 0.27 : VIEW.w / 2;
     // Always fit the height, so no island ever sits above the horizon; too wide at a readable size pans sideways.
-    const z = Math.min(1.45, (bottom - top) / (b.maxY - b.minY + 70), Math.max(sheet ? 0.25 : 0.42, room / (b.maxX - b.minX)));
+    const z = Math.min(1.45, (bottom - top) / (b.maxY - b.minY + 70), Math.max(tall ? 0.12 : sheet ? 0.25 : 0.42, room / (b.maxX - b.minX)));
     const midY = (top + bottom) / 2;
     frame.current = { b, left: midX - room / 2, right: midX + room / 2, top, bottom };
     const t = setTimeout(() => {
@@ -329,9 +353,9 @@ export function IslandsScene({ found, foundRunId = null, goal = null, research, 
       </svg>
 
       {/* camera controls */}
-      <div className="scene-ctl pointer-events-auto absolute bottom-24 right-4 h-auto flex-col gap-0 overflow-hidden">
-        <button type="button" onClick={() => zoomBy(1.15)} className="grid size-9 place-items-center text-lg leading-none hover:bg-[#fffaf1]" aria-label="Zoom in">+</button>
-        <button type="button" onClick={() => zoomBy(1 / 1.15)} className="grid size-9 place-items-center border-t border-ui-muted/15 text-lg leading-none hover:bg-[#fffaf1]" aria-label="Zoom out">−</button>
+      <div className="scene-ctl pointer-events-auto absolute bottom-24 right-4 h-auto flex-col gap-0 overflow-hidden max-md:bottom-auto max-md:right-3 max-md:top-[7.2rem] max-md:flex-row">
+        <button type="button" onClick={() => zoomBy(1.15)} className="grid size-9 place-items-center text-lg leading-none hover:bg-[#fffaf1] max-md:size-8" aria-label="Zoom in">+</button>
+        <button type="button" onClick={() => zoomBy(1 / 1.15)} className="grid size-9 place-items-center border-t border-ui-muted/15 text-lg leading-none hover:bg-[#fffaf1] max-md:size-8 max-md:border-l max-md:border-t-0" aria-label="Zoom out">−</button>
       </div>
 
       {/* hover preview (mouse only; the card and the list below carry the same information) */}
@@ -391,6 +415,10 @@ function describe(s: IslandSpot, byKey: Map<string, IslandSpot>) {
   const via = s.via ? byKey.get(s.via)?.label : null;
   return `${s.label}, found by Goose${via ? ` through ${via}` : ""}`;
 }
+
+const SIGN_ICONS: Record<SignIcon, { src: string }> = {
+  code: iconCode, art: iconArt, music: iconMusic, books: iconBooks, sport: iconSport, film: iconFilm, garden: iconGarden, cooking: iconCooking, games: iconGames, pitch: iconPitch, running: iconRunning, star: iconStar, city: iconCity, people: iconPeople, yoga: iconYoga, heart: iconHeart,
+};
 
 /** A small note above the island under the mouse: who it is, and what a look at them found. */
 function IslandPreview({ spot, byKey, research, left, top }: { spot: IslandSpot; byKey: Map<string, IslandSpot>; research: ResearchResult | null; left: number; top: number }) {
@@ -455,7 +483,10 @@ function IslandCard({ spot, byKey, match, runId, goal, onUseOpener, onResearched
       ) : spot.interests.length > 0 ? (
         <ul className="mt-2.5 flex flex-wrap gap-1.5">
           {spot.interests.map((t) => (
-            <li key={t} className="wood-board px-3.5 py-0.5 text-[11px] font-semibold [filter:drop-shadow(0_1px_1px_rgb(40_30_20/0.25))]">{t}</li>
+            <li key={t} className="wood-board wood-board-light flex items-center gap-1.5 px-3 py-0.5 text-[11px] font-semibold [filter:drop-shadow(0_1px_1px_rgb(40_30_20/0.25))]">
+              <span aria-hidden className="size-3.5 shrink-0 bg-contain bg-center bg-no-repeat" style={{ backgroundImage: `url(${SIGN_ICONS[signIconFor(t)].src})` }} />
+              {t}
+            </li>
           ))}
         </ul>
       ) : (

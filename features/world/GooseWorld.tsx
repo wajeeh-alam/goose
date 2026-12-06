@@ -133,10 +133,10 @@ export function GooseWorld({ stream, actor, adapter, onOpenConversation, onRelea
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.6 }}
-            className="pointer-events-none absolute inset-x-0 top-[13%] px-6 text-center font-display text-[clamp(2.2rem,5.4vw,4rem)] leading-[1.04] text-white [text-shadow:0_1px_2px_rgba(52,40,64,0.6),0_3px_10px_rgba(70,45,80,0.45),0_6px_32px_rgba(70,45,80,0.5)]"
+            className="pointer-events-none absolute inset-x-0 top-[13%] px-6 text-center font-display text-[clamp(2.2rem,5.4vw,4rem)] leading-[1.04] text-white [text-shadow:0_1px_2px_rgba(52,40,64,0.6),0_3px_10px_rgba(70,45,80,0.45),0_6px_32px_rgba(70,45,80,0.5)] [text-wrap:balance]"
           >
-            Good people are closer
-            <br />
+            Good people are closer{" "}
+            <br className="max-md:hidden" />
             than you think.
           </motion.h1>
         )}
@@ -238,18 +238,22 @@ function zoom(which: WorldView, reduced: boolean) {
 }
 
 function PeekButton({ onClick, label, icon }: { onClick: () => void; label: string; icon: WorldView }) {
+  const short = icon === "islands" ? "Islands" : "Lake";
   return (
     <button
       type="button"
       onClick={onClick}
-      className="scene-ctl pointer-events-auto px-3 font-medium transition hover:bg-[#fffaf1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-water"
+      aria-label={label}
+      title={label}
+      className="scene-ctl pointer-events-auto whitespace-nowrap px-3 font-medium transition hover:bg-[#fffaf1] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-water"
     >
       <span
         aria-hidden
         className="h-6 w-7 shrink-0 bg-contain bg-center bg-no-repeat"
         style={{ backgroundImage: `url(${(icon === "islands" ? islandsIcon : lakeIcon).src})` }}
       />
-      {label}
+      <span className="md:hidden">{short}</span>
+      <span className="max-md:hidden">{label}</span>
     </button>
   );
 }

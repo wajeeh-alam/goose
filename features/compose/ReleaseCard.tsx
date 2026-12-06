@@ -9,6 +9,26 @@ import { MAX_RECIPIENTS, type ComposeAction, type ComposeState } from "./flow";
 import { MatchResearchPanel } from "@/features/world/islands/MatchResearchPanel";
 import { routeLine, whyBullets } from "./matchCopy";
 
+function InkIcon({ kind }: { kind: "people" | "clock" }) {
+  return (
+    <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-deep-water" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {kind === "people" ? (
+        <>
+          <circle cx="7.5" cy="7" r="2.6" />
+          <path d="M2.8 16c.6-2.6 2.4-4 4.7-4s4.1 1.4 4.7 4" />
+          <circle cx="13.6" cy="7.6" r="2.1" />
+          <path d="M13.2 11.6c2 0 3.4 1.2 4 3.6" />
+        </>
+      ) : (
+        <>
+          <circle cx="10" cy="10.5" r="6.5" />
+          <path d="M10 6.8v3.9l2.6 1.6M8.2 2.6h3.6" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 type Props = {
   state: ComposeState;
   dispatch: (a: ComposeAction) => void;
@@ -90,13 +110,13 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
 
             <div className="mt-3 space-y-1 text-sm">
               <p className="flex items-center gap-2">
-                <span aria-hidden>👥</span>
+                <InkIcon kind="people" />
                 {reach.selected === 0
                   ? "No one picked yet"
                   : `${reach.selected} ${reach.selected === 1 ? "person" : "people"} · through ${reach.intermediaries} ${reach.intermediaries === 1 ? "friend" : "friends"}`}
               </p>
               <p className="flex items-center gap-2">
-                <span aria-hidden>⏱</span>
+                <InkIcon kind="clock" />
                 {expiryText(state.expiry)}
                 <button type="button" onClick={() => setEditExpiry((v) => !v)} disabled={releasing} className="text-xs text-deep-water underline-offset-2 hover:underline">
                   {editExpiry ? "done" : "change"}

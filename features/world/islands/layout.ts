@@ -67,24 +67,41 @@ export function layoutIslands(me: Person, friends: Person[], found: Candidate[])
   const bridges: Bridge[] = [];
 
   const n = friends.length;
-  // A full ring (more than five friends) is flattened so it stays wide and low on the water.
-  const full = n > 5;
-  const R1 = full ? Math.max(700, 85 * n) : Math.max(540, 104 * n);
-  const squash = full ? 0.38 : RING_SQUASH;
-  // Up to five friends fan out in an arc behind you (you're in front, nearest the composer);
-  // more than that and they ring you all the way round.
+  const deg = (d: number) => (d * Math.PI) / 180;
   const angleOf = new Map<string, number>();
-  const ARC_FROM = (-170 * Math.PI) / 180, ARC_SPAN = (160 * Math.PI) / 180;
-  friends.forEach((f, i) => {
-    const a = n <= 5 ? ARC_FROM + ((i + 0.5) * ARC_SPAN) / n : -Math.PI / 2 + (i * 2 * Math.PI) / n;
-    angleOf.set(f.id, a);
+  const radiusOf = new Map<string, number>();
+  let squash = RING_SQUASH;
+  let r = 142;
+  if (n > 6) {
+    // Two staggered rows behind you: the outer row's bridges pass between the inner row's islands.
+    const inner = Math.ceil(n / 2), outer = n - inner;
+    const FROM = -192, SPAN = 204;
+    r = 118;
+    friends.forEach((f, i) => {
+      const slot = i < inner ? i + 0.5 : i - inner + 1 + (inner - outer - 1) / 2 + 0.5;
+      angleOf.set(f.id, deg(FROM + (slot * SPAN) / inner));
+      radiusOf.set(f.id, i < inner ? 560 : 900);
+    });
+  } else {
+    // Up to five friends fan out in an arc behind you (you're in front, nearest the composer);
+    // six ring you all the way round, flattened so the ring stays wide and low on the water.
+    const full = n > 5;
+    const R = full ? Math.max(700, 85 * n) : Math.max(540, 104 * n);
+    if (full) squash = 0.38;
+    const ARC_FROM = deg(-170), ARC_SPAN = deg(160);
+    friends.forEach((f, i) => {
+      angleOf.set(f.id, n <= 5 ? ARC_FROM + ((i + 0.5) * ARC_SPAN) / n : -Math.PI / 2 + (i * 2 * Math.PI) / n);
+      radiusOf.set(f.id, R);
+    });
+  }
+  friends.forEach((f) => {
     const key = `p:${f.id}`;
-    islands.push({ key, kind: "friend", ...ring(a, R1, squash), r: n > 6 ? 112 : 142, label: f.displayName, interests: f.interests, seed: seedOf(f.id) });
+    islands.push({ key, kind: "friend", ...ring(angleOf.get(f.id)!, radiusOf.get(f.id)!, squash), r, label: f.displayName, interests: f.interests, seed: seedOf(f.id) });
     bridges.push({ key: `b:${f.id}`, from: islands[0].key, to: key, kind: "built" });
   });
 
   // Found people: grouped behind the friend they come through; others share free outer slots.
-  const R2 = R1 + 340;
+  const R1 = Math.max(...radiusOf.values(), 540);
   const perFriend = new Map<string, number>();
   let loose = 0;
   for (const c of found) {
@@ -100,7 +117,7 @@ export function layoutIslands(me: Person, friends: Person[], found: Candidate[])
     }
     const key = `c:${c.candidateRowId}`;
     islands.push({
-      key, kind: "found", ...ring(a, viaId ? R2 : R1 + 120, squash), r: 96, label: c.displayLabel, interests: foundInterests(c),
+      key, kind: "found", ...ring(a, viaId ? radiusOf.get(viaId)! + 340 : R1 + 120, squash), r: 96, label: c.displayLabel, interests: foundInterests(c),
       seed: seedOf(c.candidateRowId), strong: c.isStrong && c.evidence.length > 0, via: viaId ? `p:${viaId}` : undefined,
       explanation: c.explanation, forwarded: c.deliveryChannel === "forwarded",
     });
@@ -182,6 +199,24 @@ const PROP_RULES: Array<[RegExp, PropKind]> = [
   [/software|code|coding|program|hackathon|build|weird things|tinker|project/, "code"],
   [/run|marathon|jog|climb|boulder|hik/, "running"],
 ];
+
+/** The small engraved icon on an interest sign: the prop's subject, plus a few kinds with no prop. */
+export type SignIcon = Exclude<PropKind, "banner"> | "city" | "people" | "yoga" | "heart" | "star";
+
+const SIGN_RULES: Array<[RegExp, SignIcon]> = [
+  [/toronto|waterloo|vancouver|montreal|ottawa|city|travel|explor/, "city"],
+  [/people|friend|meet|network|community|social/, "people"],
+  [/yoga|meditat|mindful|wellness|fitness|gym/, "yoga"],
+  [/volunteer|\bpets?\b|\bdogs?\b|\bcats?\b|care/, "heart"],
+  [/startup|founder|entrepreneur|business|financ|invest|creator economy/, "pitch"],
+  [/anime|manga|cartoon/, "film"],
+];
+
+export function signIconFor(interest: string): SignIcon {
+  const t = interest.toLowerCase();
+  const kind = SIGN_RULES.find(([re]) => re.test(t))?.[1] ?? propFor(t);
+  return kind === "banner" ? "star" : kind;
+}
 
 export function propFor(interest: string): PropKind {
   const t = interest.toLowerCase();

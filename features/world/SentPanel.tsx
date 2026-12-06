@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import type { Bottle } from "@/shared/contracts";
 import { formatRemaining } from "@/server/bottles/expiry";
 import type { RouteStatus } from "@/server/delivery/service";
+import { EmptyState } from "./EmptyState";
 
 const STATUS_TEXT: Record<Bottle["status"], string> = { draft: "Draft", active: "On the water", expired: "Drifted away", withdrawn: "Withdrawn" };
 
@@ -93,7 +94,7 @@ export function SentPanel({
     return () => clearInterval(t);
   }, []);
 
-  if (bottles.length === 0) return <p className="text-sm text-ui-muted">No bottles yet. Tell Goose what you&apos;re looking for.</p>;
+  if (bottles.length === 0) return <EmptyState title="No bottles on the water" line="Tell Goose who you'd like to meet. Each message you send waits here until it's answered or drifts away." action="Tell Goose" />;
   return (
     <ul className="space-y-3">
       {bottles.map((b) => (

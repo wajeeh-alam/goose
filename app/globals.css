@@ -232,6 +232,10 @@ body {
     filter: drop-shadow(0 6px 8px rgb(40 30 20 / 0.25));
     line-height: 1.9;
   }
+  /* Lighter wood so the ink text passes AA (≥4.5:1 on 98% of the board). */
+  .wood-board-light {
+    background-image: url("../assets/world/islands/board-light.webp");
+  }
   .painted-teal {
     background-color: color-mix(in srgb, var(--water-teal) 30%, var(--goose-cream));
   }
