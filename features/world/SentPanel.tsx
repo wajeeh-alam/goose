@@ -80,11 +80,20 @@ export function SentPanel({
     const t = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(t);
   }, []);
+  // Withdrawn and expired bottles can be cleared from the panel. Hidden on this device only; nothing is deleted.
+  // The panel only renders in the browser, after the session loads, so reading storage here is safe.
+  const [hidden, setHidden] = useState<string[]>(readHidden);
+  const remove = (id: string) => {
+    const next = [...new Set([...hidden, id])].slice(-HIDDEN_CAP);
+    setHidden(next);
+    writeHidden(next);
+  };
+  const shown = bottles.filter((b) => b.status === "active" || !hidden.includes(b.id));
 
-  if (bottles.length === 0) return <EmptyState title="No bottles on the water" line="Tell Goose who you'd like to meet. Each message you send waits here until it's answered or drifts away." action="Tell Goose" />;
+  if (shown.length === 0) return <EmptyState title="No bottles on the water" line="Tell Goose who you'd like to meet. Each message you send waits here until it's answered or drifts away." action="Tell Goose" />;
   return (
     <ul className="space-y-3">
-      {bottles.map((b) => (
+      {shown.map((b) => (
         <li key={b.id} className="paper rounded-2xl p-3 text-sm">
           <p className={b.status === "active" ? "line-clamp-2" : "line-clamp-1 text-ui-muted"}>{b.body}</p>
           <div className="mt-1.5 flex items-center justify-between text-xs text-ui-muted">
@@ -95,6 +104,11 @@ export function SentPanel({
             {b.status === "active" && onWithdraw && (
               <button type="button" onClick={() => onWithdraw(b.id)} className="rounded px-1.5 py-0.5 hover:bg-ui-background hover:text-ui-ink">
                 Withdraw
+              </button>
+            )}
+            {(b.status === "withdrawn" || b.status === "expired") && (
+              <button type="button" onClick={() => remove(b.id)} className="underline underline-offset-2 hover:text-ui-ink focus-visible:outline-deep-water">
+                Remove
               </button>
             )}
           </div>
@@ -204,3 +218,24 @@ function JourneyOverlay({ body, routes, onClose }: { body: string; routes: Route
   );
 }
 
+
+const HIDDEN_KEY = "goose.sent.hidden";
+const HIDDEN_CAP = 200;
+
+function readHidden(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const v = JSON.parse(window.localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeHidden(ids: string[]) {
+  try {
+    window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(ids));
+  } catch {
+    /* storage may be unavailable */
+  }
+}
