@@ -42,6 +42,8 @@ Every first milestone above is merged. The goal now is the two-minute demo in sp
 
 **Closest people 2026-12-06 (Wajeeh):** every search now shows at least one friend-of-a-friend on Goose and one person off Goose a friend could pass it on to, when the network has them (at most 5 in all). When nobody matches, the closest reachable people are added, labeled "Closest match: …" with their own profile as evidence, never strong; with a model configured, the worker model picks them and writes the one-line reason (`server/discovery/local/closest.ts`). Nobody is invented and the two-edge rule holds. Release preselects them only when there are no strong matches. This touched L1 files (Lucas, please pull): `server/discovery/local/search.ts` (`nearby`: reachable-but-unshown people, including older cached Instagram mutuals), `service.ts` (the closest step and the `closest` dep), `runtime.ts` (wires the model chooser); and W2 `server/bottles/preview.ts`.
 
+**Fewer islands 2026-12-06 (Wajeeh):** in the demo network the sender is no longer friends with James Hong (`HIDDEN_FROM_SENDER` in `shared/fixtures/demo-network.ts`), so the map has one island fewer. James's invented crowd also knows Jay now, so chess, anime and the rest stay reachable. Tests on `graph.ts` are unchanged. On the hosted site the old friendship row has to be deleted by hand and the seed re-run (README "Hosted demo network").
+
 **Wajeeh (W1/W2)**
 
 The lake and island backgrounds render on separate layers with the original artwork and animation. Island dragging updates the camera once per animation frame without rerendering the scene. Signed-in home loads reuse the first session response.

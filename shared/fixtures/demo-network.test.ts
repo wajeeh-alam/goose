@@ -60,6 +60,13 @@ describe("demo network", () => {
     expect(JSON.stringify(hit)).toContain(via === "Sunny Wu" ? "demo_friend_c" : "demo_friend_b");
   });
 
+  it("leaves James Hong off the sender's map (Wajeeh, 2026-12-06)", async () => {
+    const ctx = createAuthContext({ seed: { profiles: DEMO_PROFILES, friendships: DEMO_FRIENDSHIPS, blocks: DEMO_BLOCKS } });
+    const friends = (await ctx.repos.friendships.listFor("demo_sender")).filter((f) => f.status === "accepted");
+    expect(friends.some((f) => f.userA === "demo_friend_a" || f.userB === "demo_friend_a")).toBe(false);
+    expect(friends.length).toBe(4);
+  });
+
   it.each(REQUESTS)("finds a strong match two edges away for %j", async (goal) => {
     const tags = extractTags(goal);
     expect(tags.length).toBeGreaterThan(0);

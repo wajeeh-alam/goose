@@ -143,7 +143,8 @@ const MORE_FRIENDSHIPS: Friendship[] = [
   friendship("demo_sender", "demo_friend_d"),
   friendship("demo_sender", "demo_friend_e"),
   ...circle("demo_friend_a", ["yuki", "alex", "ravi", "ola", "sasha"]),
-  ...circle("demo_friend_b", ["mei", "sean", "ana", "ivy", "theo"]),
+  // James's invented crowd also knows Jay, so it stays reachable while James is off the sender's map.
+  ...circle("demo_friend_b", ["mei", "sean", "ana", "ivy", "theo", "yuki", "alex", "ravi", "ola", "sasha"]),
   ...circle("demo_friend_c", ["aisha", "leo", "zara", "ben", "nadia", "theo", "isla", "lucia", "noor", "ryan", "chloe"]),
   ...circle("demo_friend_d", ["marcus", "chloe", "dev", "lina", "jordan", "mateo", "grace", "kenji", "omari", "jake", "karim"]),
   ...circle("demo_friend_e", ["ethan", "rina", "samir", "olivia", "tom", "amara", "felix", "hana", "elena", "bea"]),
@@ -203,7 +204,10 @@ export const DEMO_PROFILES: Profile[] = [
   ...FIXTURE_PROFILES.map((p) => (REAL_OVERRIDES[p.id] ? { ...p, ...REAL_OVERRIDES[p.id] } : RENAMED[p.id] ? { ...p, displayName: RENAMED[p.id] } : p)),
   ...MORE_PROFILES,
 ];
-export const DEMO_FRIENDSHIPS: Friendship[] = [...FIXTURE_FRIENDSHIPS, ...MORE_FRIENDSHIPS];
+/** The sender isn't friends with James Hong in the demo network, to keep the map uncrowded (Wajeeh, 2026-12-06). Tests keep graph.ts. */
+const HIDDEN_FROM_SENDER = new Set(["demo_friend_a"]);
+const withSender = (f: Friendship, id: string) => (f.userA === "demo_sender" && f.userB === id) || (f.userB === "demo_sender" && f.userA === id);
+export const DEMO_FRIENDSHIPS: Friendship[] = [...FIXTURE_FRIENDSHIPS, ...MORE_FRIENDSHIPS].filter((f) => ![...HIDDEN_FROM_SENDER].some((id) => withSender(f, id)));
 export const DEMO_BLOCKS = FIXTURE_BLOCKS;
 export const DEMO_EXTERNAL_PROFILES: ExternalProfile[] = [...FIXTURE_EXTERNAL_PROFILES, ...MORE_EXTERNAL_PROFILES];
 export const DEMO_SOCIAL_EDGES: SocialEdge[] = [...FIXTURE_SOCIAL_EDGES, ...MORE_SOCIAL_EDGES];
