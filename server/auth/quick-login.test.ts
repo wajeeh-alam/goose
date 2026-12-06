@@ -1,7 +1,7 @@
 /** Temporary demo quick login: off by default, key-gated, and ends when the key is removed. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryGuestSessionRepo } from "./guest";
-import { cleanQuickName, demoAutoLogin, keyMatches, newQuickProfile, quickLoginKey, quickProfileId, signQuickCookie, verifyQuickCookie } from "./quick-login";
+import { cleanQuickName, demoAccounts, pickDemoAccount, keyMatches, newQuickProfile, quickLoginKey, quickProfileId, signQuickCookie, verifyQuickCookie } from "./quick-login";
 import { COOKIE, resolveSession, type CookieReader } from "./session";
 import { InMemoryProfileRepo } from "@/server/profiles/repo";
 import { Profile } from "@/shared/contracts";
@@ -107,58 +107,37 @@ describe("resolveSession with a quick-login cookie in production", () => {
   });
 });
 
-describe("demo auto-login", () => {
+describe("demo accounts on the login page", () => {
   const prod = (demo: string | undefined, key: string | undefined = KEY) => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("GOOSE_SESSION_SECRET", "z".repeat(32));
     vi.stubEnv("GOOSE_QUICK_LOGIN_KEY", key ?? "");
     vi.stubEnv("GOOSE_DEMO_AUTO_LOGIN", demo ?? "");
   };
-  const deps = (profiles = new InMemoryProfileRepo([]), supabaseUserId?: () => Promise<string | null>) =>
-    ({ profiles, guests: new InMemoryGuestSessionRepo(), now: () => T0, supabaseUserId });
+  const deps = () => ({ profiles: new InMemoryProfileRepo([]), guests: new InMemoryGuestSessionRepo(), now: () => T0 });
 
   it("needs both the name and a valid quick-login key", () => {
-    expect(demoAutoLogin({ GOOSE_DEMO_AUTO_LOGIN: "James" })).toBeNull();
-    expect(demoAutoLogin({ GOOSE_QUICK_LOGIN_KEY: KEY })).toBeNull();
-    expect(demoAutoLogin({ GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: "  " })).toBeNull();
-    expect(demoAutoLogin({ GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: " James " })).toEqual({ key: KEY, name: "James" });
+    expect(demoAccounts({ GOOSE_DEMO_AUTO_LOGIN: "James" })).toBeNull();
+    expect(demoAccounts({ GOOSE_QUICK_LOGIN_KEY: KEY })).toBeNull();
+    expect(demoAccounts({ GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: "  " })).toBeNull();
   });
 
-  it("signs a visitor with no session in as the shared profile, creating it once", async () => {
-    prod("James");
-    const profiles = new InMemoryProfileRepo([]);
-    const a = await resolveSession(jar({}), deps(profiles));
-    const b = await resolveSession(jar({}), deps(profiles));
-    const id = quickProfileId(KEY, "James");
-    expect(a.actor).toEqual({ kind: "profile", profileId: id });
-    expect(b.actor).toEqual(a.actor);
-    expect((await profiles.get(id))?.displayName).toBe("James");
+  it("lists the configured name first, then the demo team without repeats", () => {
+    const d = demoAccounts({ GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: " Wajeeh Alam " });
+    expect(d?.names[0]).toBe("Wajeeh Alam");
+    expect(d?.names).toContain("Sunny Wu");
+    expect(demoAccounts({ GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: "sunny wu" })?.names.filter((n) => /sunny/i.test(n))).toHaveLength(1);
   });
 
-  it("is the same account as quick-login with that name", async () => {
-    prod("James");
-    const s = await resolveSession(jar({}), deps());
-    expect(s.actor).toEqual({ kind: "profile", profileId: quickProfileId(KEY, "James") });
+  it("only picks listed names", () => {
+    const env = { GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: "Wajeeh Alam" };
+    expect(pickDemoAccount("sunny wu", env)).toEqual({ key: KEY, name: "Sunny Wu" });
+    expect(pickDemoAccount("Someone Else", env)).toBeNull();
+    expect(pickDemoAccount("Sunny Wu", {})).toBeNull();
   });
 
-  it("a quick-login cookie for another name wins, so two people can test together", async () => {
-    prod("James");
-    const sam = quickProfileId(KEY, "Sam");
-    const profiles = new InMemoryProfileRepo([newQuickProfile(sam, "Sam", T0)]);
-    const s = await resolveSession(jar({ [COOKIE.quick]: signQuickCookie(sam, T0, KEY).value }), deps(profiles));
-    expect(s.actor).toEqual({ kind: "profile", profileId: sam });
-  });
-
-  it("a signed-in Supabase user without a profile still gets profile creation, not the demo account", async () => {
-    prod("James");
-    const s = await resolveSession(jar({}), deps(new InMemoryProfileRepo([]), async () => "auth-user-1"));
-    expect(s).toMatchObject({ actor: null, authUserId: "auth-user-1" });
-  });
-
-  it("is off without the name, and off without the key", async () => {
-    prod(undefined);
-    expect((await resolveSession(jar({}), deps())).actor).toBeNull();
-    prod("James", "");
+  it("no longer signs a visitor in automatically, so an invite link opens as a guest", async () => {
+    prod("Wajeeh Alam");
     expect((await resolveSession(jar({}), deps())).actor).toBeNull();
   });
 });

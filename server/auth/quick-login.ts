@@ -60,15 +60,29 @@ export function verifyQuickCookie(value: string | undefined, now: Date, key: str
   return profileId;
 }
 
+/** The demo network's sender's friends, offered as one-tap demo accounts next to the sender. */
+export const DEMO_TEAM = ["Sunny Wu", "Jay Chopra", "James Hong", "Lucas Vu", "Fiona"] as const;
+
 /**
- * Demo auto-login: with GOOSE_DEMO_AUTO_LOGIN=<name> AND a quick-login key set, anyone without
- * a session is treated as the shared profile <name> (the same one quick-login?name=<name> uses).
- * Off when either variable is missing. Everyone with the URL shares that account.
+ * Demo accounts on the login page: with GOOSE_DEMO_AUTO_LOGIN=<name> AND a quick-login key set,
+ * the login page offers <name> plus the demo team as one-tap sign-ins (the same profiles
+ * quick-login?name=<name> uses). Nobody is signed in automatically any more, so a phone that
+ * opens an invite link is a guest, not the sender. Off when either variable is missing.
  */
-export function demoAutoLogin(env: Record<string, string | undefined> = process.env): { key: string; name: string } | null {
+export function demoAccounts(env: Record<string, string | undefined> = process.env): { key: string; names: string[] } | null {
   const key = quickLoginKey(env);
-  const name = cleanQuickName(env.GOOSE_DEMO_AUTO_LOGIN);
-  return key && name ? { key, name } : null;
+  const main = cleanQuickName(env.GOOSE_DEMO_AUTO_LOGIN);
+  if (!key || !main) return null;
+  const names = [main, ...DEMO_TEAM.filter((n) => n.toLowerCase() !== main.toLowerCase())];
+  return { key, names };
+}
+
+/** The listed demo name matching `raw` (case-insensitive), or null. */
+export function pickDemoAccount(raw: string | null | undefined, env: Record<string, string | undefined> = process.env) {
+  const demo = demoAccounts(env);
+  const name = cleanQuickName(raw)?.toLowerCase();
+  const match = demo && name ? demo.names.find((n) => n.toLowerCase() === name) : undefined;
+  return demo && match ? { key: demo.key, name: match } : null;
 }
 
 /** Returns the demo profile's id, creating the profile on first use. */

@@ -7,12 +7,11 @@
  *   1b. Quick-login cookie (`goose_quick`), honored only while GOOSE_QUICK_LOGIN_KEY is set (temporary demo access).
  *   2. Supabase Auth session -> the profile linked to that auth user.
  *   3. Signed guest cookie (`goose_guest`) -> a verified guest session.
- *   4. Demo auto-login (GOOSE_DEMO_AUTO_LOGIN + GOOSE_QUICK_LOGIN_KEY): everyone else is the shared demo profile.
  * No cookie, a bad signature or an unknown id resolves to `actor: null`.
  */
 import type { Actor } from "@/shared/contracts";
 import type { GuestSessionRepo } from "./guest";
-import { demoAutoLogin, ensureQuickProfile, quickLoginKey, verifyQuickCookie } from "./quick-login";
+import { quickLoginKey, verifyQuickCookie } from "./quick-login";
 import { hmac, safeEqual } from "./tokens";
 import type { ProfileRepo } from "@/server/profiles/repo";
 
@@ -89,12 +88,5 @@ export async function resolveSession(cookies: CookieReader, deps: SessionDeps): 
   }
 
   if (validGuestId) return { actor: { kind: "guest", guestId: validGuestId }, authUserId, guestId: validGuestId };
-
-  // A signed-in Supabase user without a profile still goes through profile creation.
-  const demo = authUserId ? null : demoAutoLogin();
-  if (demo) {
-    const profileId = await ensureQuickProfile(deps.profiles, demo.key, demo.name, now);
-    return { actor: { kind: "profile", profileId }, authUserId: null, guestId: null };
-  }
   return { actor: null, authUserId, guestId: null };
 }

@@ -12,8 +12,8 @@ import { createHttpComposeAdapter } from "@/features/compose/adapter";
 import { FriendsPanel } from "@/features/friends/FriendsPanel";
 import { Inbox } from "@/features/inbox/Inbox";
 import { useGooseEvents } from "@/features/inbox/useGooseEvents";
-import { AccountGate } from "@/features/onboarding/AccountGate";
 import { api, getSession, type SessionInfo } from "@/features/onboarding/api";
+import { LoginScreen, SignOutLink } from "@/features/onboarding/LoginScreen";
 import { ProfileForm } from "@/features/onboarding/ProfileForm";
 import { AudioProvider } from "@/lib/audio/react";
 import { ensureDevDemoSession } from "./devSession";
@@ -48,6 +48,9 @@ export function WorkspaceHome() {
       .then(setBackend)
       .catch(() => setBackend("down"));
   }, []);
+  const reload = useCallback(() => {
+    getSession().then(setBackend).catch(() => setBackend("down"));
+  }, []);
 
   if (backend === "checking") return <Centered><p className="text-sm text-ui-muted">Waking the goose…</p></Centered>;
   if (backend === "down")
@@ -61,18 +64,16 @@ export function WorkspaceHome() {
 
   return (
     <AudioProvider>
-      <Centered>
-        {backend.actor?.kind === "profile" ? (
-          <FullScreen><Workspace session={backend} /></FullScreen>
-        ) : (
-          <AccountGate reason="Sign in to talk to Goose.">{(s) => <FullScreen><Workspace session={s} /></FullScreen>}</AccountGate>
-        )}
-      </Centered>
+      {backend.actor?.kind === "profile" ? (
+        <FullScreen><Workspace session={backend} /></FullScreen>
+      ) : (
+        <LoginScreen session={backend} onSignedIn={reload} />
+      )}
     </AudioProvider>
   );
 }
 
-/** Escapes the centered sign-in column once signed in. */
+/** The workspace fills the screen. */
 function FullScreen({ children }: { children: React.ReactNode }) {
   return <div className="fixed inset-0 z-0">{children}</div>;
 }
@@ -163,7 +164,14 @@ function Workspace({ session }: { session: SessionInfo }) {
         inbox: <Inbox session={session} openRequest={openChat} />,
         network: <FriendsPanel refreshKey={friendsKey} />,
         sent: <SentPanel bottles={sent} now={() => new Date()} onWithdraw={withdraw} loadRoutes={loadRoutes} refreshKey={routesKey} onOpenConversation={showChat} />,
-        me: <ProfileForm initial={session.profile as never} submitLabel="Save" />,
+        me: (
+          <>
+            <ProfileForm initial={session.profile as never} submitLabel="Save" />
+            <div className="mt-6 border-t border-ui-muted/20 pt-3">
+              <SignOutLink />
+            </div>
+          </>
+        ),
       }}
     >
       <GooseWorld
