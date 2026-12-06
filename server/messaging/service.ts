@@ -80,11 +80,24 @@ export class RealMessagingService implements MessagingService {
     return !!a && !!b && (await this.deps.blocks.isBlockedEitherWay(a, b));
   }
 
-  private async titleFor(other: Participant, isSenderSide: boolean): Promise<string> {
+  private async titleFor(c: Conversation, other: Participant, isSenderSide: boolean): Promise<string> {
     const pid = await this.profileIdOf(other);
     const p = pid ? await this.deps.profiles.get(pid) : null;
     if (p) return p.displayName;
-    return isSenderSide ? "Someone your goose reached" : "Someone in your extended circle";
+    if (!isSenderSide) return "Someone in your extended circle";
+    return (await this.labelSenderSaw(c.deliveryId)) ?? "Someone your goose reached";
+  }
+
+  /**
+   * The name the sender already saw for this person when releasing (their public @handle),
+   * the same label as the Sent panel's route target. Someone the intermediary picked on their own
+   * was never shown to the sender, so they stay anonymous.
+   */
+  private async labelSenderSaw(deliveryId: string): Promise<string | null> {
+    const d = await this.deps.store.getDelivery(deliveryId);
+    if (!d?.candidateRowId || !d.forwardRequestId) return null;
+    const fr = await this.deps.store.getForwardRequest(d.forwardRequestId);
+    return fr?.suggestions.find((s) => s.candidateRowId === d.candidateRowId)?.label ?? null;
   }
 
   async listConversations(actor: Actor): Promise<ConversationSummary[]> {
@@ -101,7 +114,7 @@ export class RealMessagingService implements MessagingService {
         mine: me,
         unread: msgs.filter((m) => m.sender.id !== me.id && (!lastRead || m.createdAt > lastRead)).length,
         lastMessage: msgs.at(-1) ?? null,
-        title: await this.titleFor(other, iAmA),
+        title: await this.titleFor(c, other, iAmA),
         otherProfileId: await this.profileIdOf(other),
         connected: await this.connected(me, other),
         bottleBody: (await this.deps.bottles.get(c.bottleId))?.body ?? null,
