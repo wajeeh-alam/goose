@@ -1,6 +1,6 @@
 "use client";
 import { GooseAvatar } from "@/features/world/GooseAvatar";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Candidate } from "@/shared/contracts";
 import type { ExpiryChoice } from "@/server/bottles/expiry";
 import { summarizeReach } from "@/server/bottles/preview";
@@ -8,6 +8,10 @@ import { ExpiryPicker } from "./ExpiryPicker";
 import { MAX_RECIPIENTS, type ComposeAction, type ComposeState } from "./flow";
 import { MatchResearchPanel } from "@/features/world/islands/MatchResearchPanel";
 import { routeLine, whyBullets } from "./matchCopy";
+import { useAutoGrow } from "./useAutoGrow";
+
+/** The message grows to show all of it, up to 40% of the screen; the card scrolls beyond that. */
+const bodyMaxPx = () => Math.max(120, Math.round(window.innerHeight * 0.4));
 
 function InkIcon({ kind }: { kind: "people" | "clock" }) {
   return (
@@ -50,6 +54,8 @@ function expiryText(e: ExpiryChoice) {
 export function ReleaseCard({ state, dispatch, onRelease, blocker, research = false }: Props) {
   const [editExpiry, setEditExpiry] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  useAutoGrow(bodyRef, state.body, bodyMaxPx);
   const { result } = state;
   if (!result) return null;
   const releasing = state.phase === "releasing";
@@ -79,6 +85,7 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
             <label className="mt-3 block">
               <span className="sr-only">Message</span>
               <textarea
+                ref={bodyRef}
                 value={state.body}
                 onChange={(e) => dispatch({ type: "edit_body", body: e.target.value })}
                 rows={3}
