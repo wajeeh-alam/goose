@@ -9,7 +9,7 @@ import { RealBottleService, validateCandidate } from "./service";
 const T0 = new Date("2026-12-05T18:00:00.000Z");
 const inHours = (h: number, from = T0) => new Date(from.getTime() + h * 3600_000).toISOString();
 
-function setup(opts: { failDeliveries?: number; unsavedCandidates?: boolean } = {}) {
+function setup(opts: { failDeliveries?: number; unsavedCandidates?: boolean; releasesPerDay?: number } = {}) {
   let clock = T0;
   const now = () => clock;
   const bus = new InMemoryEventBus(now);
@@ -36,7 +36,7 @@ function setup(opts: { failDeliveries?: number; unsavedCandidates?: boolean } = 
     },
   };
   let n = 0;
-  const service = new RealBottleService({ repo: new InMemoryBottleRepo(), discovery, delivery, events: bus, now, newId: () => `bottle_${++n}` });
+  const service = new RealBottleService({ repo: new InMemoryBottleRepo(), discovery, delivery, events: bus, now, newId: () => `bottle_${++n}`, releasesPerDay: opts.releasesPerDay });
   return { service, bus, discovery, calls, revoked, advance: (ms: number) => (clock = new Date(clock.getTime() + ms)) };
 }
 
@@ -137,6 +137,22 @@ describe("RealBottleService.release", () => {
     await expect(s.service.release(FIXTURE_ACTORS.sender, releaseInput(runId, []))).rejects.toMatchObject({ code: "invalid" });
     await expect(s.service.release(FIXTURE_ACTORS.sender, releaseInput(null, []))).rejects.toMatchObject({ code: "invalid" });
     expect(s.bus.all().some((e) => e.type === "bottle.released")).toBe(false);
+  });
+});
+
+describe("daily release cap", () => {
+  it("refuses a sender's release past the rolling 24 h cap, and allows it again a day later", async () => {
+    const s = setup({ releasesPerDay: 2 });
+    await s.service.release(FIXTURE_ACTORS.sender, await withOne(s, { idempotencyKey: "key-cap-0001" }));
+    await s.service.release(FIXTURE_ACTORS.sender, await withOne(s, { idempotencyKey: "key-cap-0002" }));
+    const third = await withOne(s, { idempotencyKey: "key-cap-0003" });
+    await expect(s.service.release(FIXTURE_ACTORS.sender, third)).rejects.toMatchObject({ code: "rate_limited" });
+    expect(s.calls).toHaveLength(2);
+    // A retry of an already-released bottle is not a new release.
+    await expect(s.service.release(FIXTURE_ACTORS.sender, await withOne(s, { idempotencyKey: "key-cap-0001" }))).resolves.toMatchObject({ status: "active" });
+    s.advance(24 * 3600_000 + 1);
+    const later = await withOne(s, { idempotencyKey: "key-cap-0004", expiresAt: inHours(24, new Date(T0.getTime() + 24 * 3600_000 + 1)) });
+    await expect(s.service.release(FIXTURE_ACTORS.sender, later)).resolves.toMatchObject({ status: "active" });
   });
 });
 

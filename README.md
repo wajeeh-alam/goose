@@ -124,6 +124,7 @@ Rehearsed 2026-12-05 on `/` with three browser sessions: sender, Maya (intermedi
 ## Bottles and goose chat (W2)
 
 - `server/bottles/`: `RealBottleService` (idempotent, retry-safe release; server-time expiry; sender-only withdraw; `checkLive(bottleId)` for delivery to call on every redeem and first reply; `expireDue()` sweep).
+- **Release cap:** one sender can release at most `GOOSE_BOTTLES_PER_DAY` bottles (default 20) in any rolling 24 hours; withdrawn and expired ones still count, and a retry with the same idempotency key is not a new release. Past the cap, release answers `429 rate_limited` with a message the composer shows.
 - `server/goose-chat/`: one clarifying question, then a draft plus audience intent. Uses Claude (`GOOSE_ORCHESTRATOR_MODEL`, default `claude-haiku-5-5`) only when `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` (OpenRouter) is set; otherwise, or on any model error or refusal, a deterministic fallback.
 - `features/compose/`: composer, release card (editable message, audience, recipients, 1h/6h/24h/48h/custom expiry), `useComposeFlow`, and `features/compose/dev/fixtureAdapter.ts` (dev/tests only).
 - Migration `20261205010000_bottle_lifecycle.sql`: `bottle_is_live`, `expire_due_bottles`, `withdraw_bottle` (revoke open forward requests and unredeemed links), expiry clamping for links and forward requests. Not applied anywhere yet.
