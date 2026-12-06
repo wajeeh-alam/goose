@@ -154,6 +154,24 @@ export class GuestService {
     });
   }
 
+  /**
+   * Demo only (Wajeeh, 2026-12-06): a guest session with no email code, so a judge's phone can reply in
+   * one tap. The route allows it only on the hosted demo or in dev (`demoGuestAllowed`). Each call is a new,
+   * unlinked guest; the column records email_otp because the schema allows nothing else.
+   */
+  async startDemo(): Promise<GuestRecord> {
+    const id = this.newId();
+    const now = this.now().toISOString();
+    return this.deps.repo.insert({
+      id,
+      contactHash: hashContact(this.deps.contactSecret, `demo-guest:${id}`),
+      verificationMethod: "email_otp",
+      verifiedAt: now,
+      upgradedProfileId: null,
+      createdAt: now,
+    });
+  }
+
   async get(guestId: string) {
     return this.deps.repo.get(guestId);
   }

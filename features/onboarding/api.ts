@@ -30,6 +30,8 @@ export type SessionInfo = {
   devMode: boolean;
   /** Names offered as one-tap demo sign-ins on the login page (hosted demo only). */
   demoAccounts?: string[];
+  /** On the demo, an invite guest replies without an email code. */
+  demoGuest?: boolean;
 };
 
 export const getSession = () => api<SessionInfo>("/api/auth/session");

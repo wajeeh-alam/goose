@@ -1,6 +1,6 @@
 import { currentSession, getAuthContext, handle } from "@/server/auth";
 import { isProduction } from "@/server/auth/session";
-import { demoAccounts } from "@/server/auth/quick-login";
+import { demoAccounts, demoGuestAllowed } from "@/server/auth/quick-login";
 
 /** Who am I? Returns the actor plus a minimal view of my profile. */
 export const GET = handle(async () => {
@@ -18,5 +18,7 @@ export const GET = handle(async () => {
     devMode: !isProduction(),
     // One-tap demo sign-ins for the login page (names only; never the key).
     demoAccounts: demoAccounts()?.names ?? [],
+    // On the demo, a guest replies without an email code.
+    demoGuest: demoGuestAllowed(),
   });
 });
