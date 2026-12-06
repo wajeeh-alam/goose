@@ -3,7 +3,9 @@
  *
  * - Separate SFX and ambient channels under a master gain; visible mute with a persisted preference.
  * - Never autoplays: nothing sounds until `unlock()` runs inside a user gesture.
- * - Cues are synthesized with Web Audio (original sounds, no licensed assets, nothing to preload).
+ * - Cues are synthesized with Web Audio (original sounds, nothing to preload).
+ * - Ambience is the looped music track at MUSIC_URL (public/audio/music.mp3, licensed by the team,
+ *   Wajeeh 2026-12-06) on the ambient channel; without the file it falls back to the synthesized lake.
  * - Rate-limited per cue, deduplicated by canonical event id, ambience paused while the tab is hidden.
  * - Every failure is swallowed: sound must never block an interaction. Visual equivalents live in the scene.
  *
@@ -19,6 +21,9 @@ const MIN_INTERVAL_MS: Record<Cue, number> = {
 };
 
 const MUTE_KEY = "goose.audio.muted";
+/** Background music, looped while sound is on. Missing file → the synthesized lake instead. */
+export const MUSIC_URL = "/audio/music.mp3";
+const MUSIC_LEVEL = 0.45;
 const SEEN_CAP = 300;
 
 type Listener = () => void;
@@ -35,6 +40,10 @@ export class AudioManager {
   private listeners = new Set<Listener>();
   private muted: boolean;
   private ambienceWanted = false;
+  private music: HTMLAudioElement | null = null;
+  private musicFailed = false;
+  private musicPlaying = false;
+  private musicStopToken = 0;
   private visibilityBound = false;
 
   constructor(private storage: Pick<Storage, "getItem" | "setItem"> | null = safeStorage()) {
@@ -127,6 +136,45 @@ export class AudioManager {
   }
 
   private startAmbience() {
+    if (!this.musicFailed && this.startMusic()) return;
+    this.startLake();
+  }
+
+  /** Loops the music track through the ambient channel, so mute and fades still apply. */
+  private startMusic(): boolean {
+    const { ctx, ambient } = this;
+    if (!ctx || !ambient || typeof Audio === "undefined" || ctx.state !== "running") return false;
+    if (typeof document !== "undefined" && document.hidden) return true;
+    if (this.musicPlaying) return true;
+    try {
+      if (!this.music) {
+        const a = new Audio(MUSIC_URL);
+        a.loop = true;
+        a.preload = "auto";
+        a.addEventListener("error", () => {
+          this.musicFailed = true;
+          this.musicPlaying = false;
+          this.music = null;
+          if (this.ambienceWanted) this.startLake();
+        });
+        ctx.createMediaElementSource(a).connect(ambient);
+        this.music = a;
+      }
+      this.musicStopToken++;
+      this.musicPlaying = true;
+      ambient.gain.cancelScheduledValues(ctx.currentTime);
+      ambient.gain.setTargetAtTime(MUSIC_LEVEL, ctx.currentTime, 0.8);
+      void this.music.play().catch(() => {
+        this.musicPlaying = false;
+      });
+      return true;
+    } catch {
+      this.musicFailed = true;
+      return false;
+    }
+  }
+
+  private startLake() {
     const { ctx, ambient, noise } = this;
     if (!ctx || !ambient || !noise || this.ambientSource || ctx.state !== "running") return;
     if (typeof document !== "undefined" && document.hidden) return;
@@ -158,6 +206,17 @@ export class AudioManager {
 
   private stopAmbience() {
     const { ctx, ambient } = this;
+    if (ctx && ambient && this.music && this.musicPlaying) {
+      this.musicPlaying = false;
+      const token = ++this.musicStopToken;
+      const music = this.music;
+      try {
+        ambient.gain.setTargetAtTime(0, ctx.currentTime, 0.3);
+      } catch {
+        /* ignore */
+      }
+      setTimeout(() => token === this.musicStopToken && music.pause(), 1200);
+    }
     if (!ctx || !ambient || !this.ambientSource) return;
     const src = this.ambientSource;
     this.ambientSource = null;
