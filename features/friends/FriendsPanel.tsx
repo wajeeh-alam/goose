@@ -4,13 +4,14 @@ import { api, ApiError } from "@/features/onboarding/api";
 import { QrCode, shareableUrl } from "@/features/invite/ShareInvite";
 import { copyText } from "@/lib/device";
 import { GooseAvatar } from "@/features/world/GooseAvatar";
+import { LinkInstagram } from "./LinkInstagram";
 
 type Item = { friendshipId: string; profileId: string; displayName: string; since: string | null };
 type List = { friends: Item[]; incoming: Item[]; outgoing: Item[] };
 
 /**
  * Friends panel (J1): accepted friends, requests to answer, and a personal
- * single-use invite code to confirm someone you already know. No people search.
+ * single-use invite code to confirm someone you already know, and Instagram linking. No people search.
  */
 export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
   const [list, setList] = useState<List | null>(null);
@@ -120,6 +121,7 @@ export function FriendsPanel({ refreshKey = 0 }: { refreshKey?: number }) {
           <button className="paper-btn paper-btn-teal px-3.5 py-1.5" disabled={!code.trim()}>Add</button>
         </form>
       </div>
+      <LinkInstagram />
       {note && <p role="status" className="text-ui-muted">{note}</p>}
     </section>
   );
