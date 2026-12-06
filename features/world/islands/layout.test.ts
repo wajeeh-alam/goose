@@ -80,3 +80,24 @@ describe("swarm layout", () => {
     expect(lonely.islands[0]!.y).toBeLessThan(500); // with no friends they take the arc behind you
   });
 });
+
+describe("two rows of friends (more than six)", () => {
+  const me = { id: "me", displayName: "You", interests: [] };
+  for (const n of [7, 8, 10]) {
+    it(`with ${n} friends, no back-row island hides behind a front-row one`, () => {
+      const friends = Array.from({ length: n }, (_, i) => ({ id: `f${i}`, displayName: `F${i}`, interests: [] }));
+      const { islands, bridges } = layoutIslands(me, friends, []);
+      const at = (k: string) => islands.find((s) => s.key === k)!;
+      const angle = (k: string) => Math.atan2((at(k).y - CENTER.y) / 0.72, at(k).x - CENTER.x);
+      const inner = Math.ceil(n / 2);
+      for (let o = inner; o < n; o++) {
+        for (let i = 0; i < inner; i++) {
+          // At least ~20° apart, so the outer bridge passes beside the inner island.
+          expect(Math.abs(angle(`p:f${o}`) - angle(`p:f${i}`))).toBeGreaterThan((20 * Math.PI) / 180);
+        }
+      }
+      // Every friend's bridge starts at you.
+      for (const f of friends) expect(bridges.find((b) => b.to === `p:${f.id}`)?.from).toBe("p:me");
+    });
+  }
+});
