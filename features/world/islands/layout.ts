@@ -74,11 +74,13 @@ export function layoutIslands(me: Person, friends: Person[], found: Candidate[])
   let r = 142;
   if (n > 6) {
     // Two staggered rows behind you: the outer row's bridges pass between the inner row's islands.
-    const inner = Math.ceil(n / 2), outer = n - inner;
+    const inner = Math.ceil(n / 2);
     const FROM = -192, SPAN = 204;
     r = 118;
     friends.forEach((f, i) => {
-      const slot = i < inner ? i + 0.5 : i - inner + 1 + (inner - outer - 1) / 2 + 0.5;
+      // Inner islands sit at half slots (0.5, 1.5, …); outer ones in the gaps between them (1, 2, …),
+      // so every outer bridge runs from you between two inner islands, never through one.
+      const slot = i < inner ? i + 0.5 : i - inner + 1;
       angleOf.set(f.id, deg(FROM + (slot * SPAN) / inner));
       radiusOf.set(f.id, i < inner ? 560 : 900);
     });
