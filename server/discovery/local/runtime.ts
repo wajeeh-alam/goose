@@ -12,6 +12,7 @@ import type { SocialProvider } from "@/server/providers/types";
 import { createSwarmFallback } from "@/server/discovery/swarm/fallback";
 import { fetchLinkedPage, type LinkedPage } from "@/server/discovery/swarm/link";
 import { modelConfigFromEnv } from "@/server/discovery/swarm/model";
+import { modelClosestChooser } from "./closest";
 import { MemoryEventLog, type NewDiscoveryEvent } from "./events";
 import { fixtureDiscoveryGraph } from "./fixture-graph";
 import { j1DiscoveryGraph } from "./j1-graph";
@@ -136,7 +137,9 @@ export function getDiscoveryRuntime(world: DiscoveryWorld = "shared"): Discovery
   // research_link is opt-in (see server/discovery/swarm/link.ts for the residual SSRF risk).
   const fetchLink = process.env.GOOSE_RESEARCH_LINKS === "1" ? (url: string) => fetchLinkedPage(url) : null;
   const fallback = createSwarmFallback({ graph, provider, cacheStore, limits, model: modelConfigFromEnv(), fetchLink, labelFixture: !demoNetworkOn(), recordLedger: store ? (id, entries) => store.recordProviderRequests(id, entries) : undefined });
-  const rt = { service: new GooseDiscoveryService({ graph, events, fallback, store, deadlineMs: deadlineFromEnv() }), events, provider, fetchLink };
+  const model = modelConfigFromEnv();
+  const closest = model ? modelClosestChooser(model) : null;
+  const rt = { service: new GooseDiscoveryService({ graph, events, fallback, store, deadlineMs: deadlineFromEnv(), closest }), events, provider, fetchLink };
   g.__gooseDiscovery.set(world, rt);
   return rt;
 }

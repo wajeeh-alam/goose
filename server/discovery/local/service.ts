@@ -5,6 +5,7 @@ import type { GooseEvent } from "@/shared/contracts";
 import type { DiscoveryEventSink, NewDiscoveryEvent } from "./events";
 import type { DiscoveryRunStore, StoredRun } from "./run-store";
 import type { DiscoveryGraph } from "./graph";
+import { addClosest, type ClosestChooser } from "./closest";
 import { rankCandidates, refKey, searchLocal, type LocalSearchResult } from "./search";
 
 export interface FallbackInput {
@@ -40,6 +41,8 @@ export interface DiscoveryServiceDeps {
   store?: DiscoveryRunStore | null;
   now?: () => Date;
   deadlineMs?: number;
+  /** Orders the closest people when nobody matches; without it they're ranked by the keyword score. */
+  closest?: ClosestChooser | null;
 }
 
 /** Running searches per sender. Each can spend real provider budget, so the cap is small. */
@@ -215,6 +218,18 @@ export class GooseDiscoveryService implements DiscoveryService {
         } finally {
           clearTimeout(timer);
         }
+      }
+    }
+
+    // Always offer the closest reachable people when nobody (or nobody of one kind) matched:
+    // one friend-of-a-friend on Goose and one person off Goose a friend could pass it on to.
+    if (!run.cancelledByUser) {
+      const pool = [...local.nearby, ...local.candidates.filter((c) => !candidates.some((x) => x.candidateRowId === c.candidateRowId))];
+      const closest = await addClosest({ audience: input.audience, current: candidates, nearby: pool, max: DEFAULT_LOCAL_CONFIG.maxResults, chooser: this.deps.closest, signal: run.controller.signal }).catch(() => null);
+      if (closest?.added.length) {
+        candidates = closest.candidates;
+        usage.modelCalls += this.deps.closest ? 1 : 0;
+        limitations.push(candidates.some((c) => c.isStrong) ? "Some people shown are the closest Goose found, not exact matches." : "No exact matches yet. These are the closest people your friends can reach.");
       }
     }
 

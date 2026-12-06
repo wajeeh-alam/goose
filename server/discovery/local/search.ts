@@ -1,7 +1,8 @@
-import type { AudienceSpec, Candidate, CandidatePath, CandidateRef, ExternalProfile, Id, Profile } from "@/shared/contracts";
+import type { AudienceSpec, Candidate, CandidatePath, CandidateRef, Evidence, ExternalProfile, Id, Profile } from "@/shared/contracts";
 import { DEFAULT_LOCAL_CONFIG, type LocalDiscoveryConfig } from "./config";
 import type { DiscoveryGraph } from "./graph";
 import { scoreAgainstAudience, type ScorableField } from "./scoring";
+import { excerpt } from "./text";
 
 export interface LocalSearchInput {
   senderId: Id;
@@ -26,6 +27,12 @@ export interface LocalSearchResult {
   hasRoutes: boolean;
   /** refKey(intermediary) → label the sender already knows (friend's name or their own mutual's @handle). */
   routeLabels: Record<string, string>;
+  /**
+   * Everyone reachable who wasn't shown (weak or no overlap, or known only from an older cached
+   * mutual list), ranked, with their own profile as evidence. Never strong. Used to offer the
+   * closest people when nobody matches (see closest.ts).
+   */
+  nearby: Candidate[];
 }
 
 interface Draft {
@@ -33,7 +40,13 @@ interface Draft {
   profile?: Profile;
   external?: ExternalProfile;
   paths: Map<string, { path: CandidatePath; label: string }>;
+  /** Known only from a mutual list older than the cache TTL: offered as "nearby", never as a match. */
+  stale?: boolean;
 }
+
+/** How many reachable-but-unshown people `nearby` keeps. */
+export const NEARBY_MAX = 80;
+const EPOCH = new Date(0);
 
 const EDGE_STRENGTH = { friendship: 1, observed_mutual: 0.6 } as const;
 export const refKey = (r: CandidateRef) => (r.kind === "profile" ? `p:${r.profileId}` : `x:${r.platform}:${r.externalId}`);
@@ -52,12 +65,14 @@ export async function searchLocal(input: LocalSearchInput, graph: DiscoveryGraph
   const excluded = new Set<string>([senderId, ...(input.excludeProfileIds ?? [])]);
   const blocks = new Set(await graph.blockedEitherWay(senderId));
   const drafts = new Map<string, Draft>();
-  const add = (ref: CandidateRef, path: CandidatePath, label: string, profile?: Profile, external?: ExternalProfile) => {
+  const add = (ref: CandidateRef, path: CandidatePath, label: string, profile?: Profile, external?: ExternalProfile, stale = false) => {
     const key = refKey(ref);
-    const d: Draft = drafts.get(key) ?? { ref, paths: new Map() };
+    const prev = drafts.get(key);
+    const d: Draft = prev ?? { ref, paths: new Map(), stale };
     d.profile ??= profile;
     d.external ??= external;
-    d.paths.set(pathKey(path), { path, label });
+    d.stale = prev ? prev.stale && stale : stale;
+    if (!stale || !prev || prev.stale) d.paths.set(pathKey(path), { path, label });
     drafts.set(key, d);
   };
 
@@ -103,12 +118,14 @@ export async function searchLocal(input: LocalSearchInput, graph: DiscoveryGraph
     ];
     const labels = new Map((await graph.externalProfiles(firstDegreeExternal)).map((p) => [p.externalId, `@${p.username}`]));
     for (const m of externalMids) {
-      const ids = ((await graph.cachedMutuals(m.ext, freshAfter)) ?? []).filter((x) => !firstExtSet.has(x) && !blockedExt.has(x));
-      for (const t of await graph.externalProfiles(ids)) {
+      const fresh = new Set(((await graph.cachedMutuals(m.ext, freshAfter)) ?? []).filter((x) => !firstExtSet.has(x) && !blockedExt.has(x)));
+      // Older cached mutuals only ever feed `nearby` (the closest people when nothing matches).
+      const all = ((await graph.cachedMutuals(m.ext, EPOCH)) ?? []).filter((x) => !firstExtSet.has(x) && !blockedExt.has(x));
+      for (const t of await graph.externalProfiles([...new Set([...fresh, ...all])])) {
         const linked = await graph.profileForExternal(t.externalId);
         if (linked && (excluded.has(linked) || blocks.has(linked) || friendSet.has(linked))) continue;
         const label = m.ref.kind === "external" ? (labels.get(m.ext) ?? m.label) : m.label;
-        add({ kind: "external", platform: "instagram", externalId: t.externalId }, { intermediary: m.ref, edgeKind: m.edge, verified: false }, label, undefined, t);
+        add({ kind: "external", platform: "instagram", externalId: t.externalId }, { intermediary: m.ref, edgeKind: m.edge, verified: false }, label, undefined, t, !fresh.has(t.externalId));
       }
     }
   }
@@ -117,11 +134,32 @@ export async function searchLocal(input: LocalSearchInput, graph: DiscoveryGraph
   for (const d of drafts.values()) for (const { path, label } of d.paths.values()) routeLabels[refKey(path.intermediary)] = label;
   let unknownCount = 0;
   const scored: Candidate[] = [];
+  const near: Candidate[] = [];
   for (const d of drafts.values()) {
-    const s = scoreAgainstAudience(audience, d.profile ? profileFields(d.profile) : externalFields(d.external!));
-    if (s.unknown) unknownCount++;
-    if (s.relevance < config.minRelevance) continue;
+    const fields = d.profile ? profileFields(d.profile) : externalFields(d.external!);
+    const s = scoreAgainstAudience(audience, fields);
     const routes = [...d.paths.values()];
+    if (!d.stale && s.unknown) unknownCount++;
+    if (d.stale || s.relevance < config.minRelevance) {
+      const own = ownEvidence(fields);
+      if (own.length) {
+        near.push({
+          candidateRowId: candidateRowId(d.ref),
+          ref: d.ref,
+          displayLabel: d.profile ? d.profile.displayName : `@${d.external!.username}`,
+          paths: routes.map((r) => r.path),
+          evidence: own,
+          relevance: s.relevance,
+          routeStrength: Math.max(...routes.map((r) => routeStrength(r.path))),
+          confidence: 0,
+          isStrong: false,
+          missingSignals: s.missingSignals,
+          explanation: explain([], routes.map((r) => r.label), !!d.profile),
+          deliveryChannel: d.profile ? "in_app" : "forwarded",
+        });
+      }
+      continue;
+    }
     const confidence = Math.round(Math.min(1, s.evidence.length * 0.35 + (s.matchedTags.length ? 0.3 : 0)) * 1000) / 1000;
     scored.push({
       candidateRowId: candidateRowId(d.ref),
@@ -139,7 +177,12 @@ export async function searchLocal(input: LocalSearchInput, graph: DiscoveryGraph
       deliveryChannel: d.profile ? "in_app" : "forwarded",
     });
   }
-  const candidates = rankCandidates(scored).slice(0, config.maxResults);
+  const ranked = rankCandidates(scored);
+  const candidates = ranked.slice(0, config.maxResults);
+  // Keep both kinds in the pool: Goose people rank above Instagram routes and would crowd them out.
+  const rest = rankCandidates([...ranked.slice(config.maxResults), ...near]);
+  const half = NEARBY_MAX / 2;
+  const nearby = rankCandidates([...rest.filter((c) => c.deliveryChannel === "in_app").slice(0, half), ...rest.filter((c) => c.deliveryChannel === "forwarded").slice(0, half)]);
   const strongMatchCount = candidates.filter((c) => c.isStrong).length;
   return {
     candidates,
@@ -152,6 +195,7 @@ export async function searchLocal(input: LocalSearchInput, graph: DiscoveryGraph
     excludedProfileIds: [...excluded, ...friendIds, ...blocks],
     hasRoutes: friendIds.length > 0 || firstDegreeExternal.length > 0,
     routeLabels,
+    nearby,
   };
 }
 
@@ -175,6 +219,15 @@ export function externalFields(e: { platform: string; externalId: string; public
     { kind: "external_tags", sourceRef: `${e.platform}:${e.externalId}#tags`, observedAt: e.fetchedAt, values: e.interestTags },
     { kind: "external_bio", sourceRef: `${e.platform}:${e.externalId}#bio`, observedAt: e.fetchedAt, values: e.publicBio ? [e.publicBio] : [] },
   ];
+}
+
+/** A person's own interests or bio as evidence: what they say about themselves, nothing inferred. */
+function ownEvidence(fields: ScorableField[]): Evidence[] {
+  const f = fields.find((x) => (x.kind === "interests" || x.kind === "external_tags") && x.values.some((v) => v.trim()))
+    ?? fields.find((x) => (x.kind === "bio" || x.kind === "external_bio") && x.values.some((v) => v.trim()));
+  if (!f) return [];
+  const sourceType: Evidence["sourceType"] = f.kind === "bio" || f.kind === "external_bio" ? "bio" : "profile_interests";
+  return [{ sourceType, sourceRef: f.sourceRef, excerptOrSummary: excerpt(f.values.filter((v) => v.trim()).slice(0, 5).join(", ")), observedAt: f.observedAt }];
 }
 
 export function explain(tags: string[], via: string[], inApp: boolean): string {
