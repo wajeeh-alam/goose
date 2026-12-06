@@ -1,7 +1,7 @@
 /** Temporary demo quick login: off by default, key-gated, and ends when the key is removed. */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryGuestSessionRepo } from "./guest";
-import { cleanQuickName, demoAccounts, pickDemoAccount, keyMatches, newQuickProfile, quickLoginKey, quickProfileId, signQuickCookie, verifyQuickCookie } from "./quick-login";
+import { cleanQuickName, demoAccounts, demoGuestAllowed, pickDemoAccount, keyMatches, newQuickProfile, quickLoginKey, quickProfileId, signQuickCookie, verifyQuickCookie } from "./quick-login";
 import { COOKIE, resolveSession, type CookieReader } from "./session";
 import { InMemoryProfileRepo } from "@/server/profiles/repo";
 import { Profile } from "@/shared/contracts";
@@ -139,5 +139,26 @@ describe("demo accounts on the login page", () => {
   it("no longer signs a visitor in automatically, so an invite link opens as a guest", async () => {
     prod("Wajeeh Alam");
     expect((await resolveSession(jar({}), deps())).actor).toBeNull();
+  });
+});
+
+describe("demo guest replies (no email code)", () => {
+  it("are allowed on the hosted demo and in dev, never on a real deployment", () => {
+    expect(demoGuestAllowed({ NODE_ENV: "production", GOOSE_QUICK_LOGIN_KEY: KEY, GOOSE_DEMO_AUTO_LOGIN: "Wajeeh Alam" })).toBe(true);
+    expect(demoGuestAllowed({ NODE_ENV: "development" })).toBe(true);
+    expect(demoGuestAllowed({ NODE_ENV: "production", GOOSE_QUICK_LOGIN_KEY: KEY })).toBe(false);
+    expect(demoGuestAllowed({ NODE_ENV: "production" })).toBe(false);
+  });
+});
+
+describe("GuestService.startDemo", () => {
+  it("makes a new verified guest each time, with no email", async () => {
+    const { GuestService, DevGuestVerifier } = await import("./guest");
+    const svc = new GuestService({ repo: new InMemoryGuestSessionRepo(), verifier: new DevGuestVerifier(), contactSecret: KEY, now: () => T0 });
+    const a = await svc.startDemo();
+    const b = await svc.startDemo();
+    expect(a.verifiedAt).toBe(T0.toISOString());
+    expect(a.id).not.toBe(b.id);
+    expect(a.contactHash).not.toBe(b.contactHash);
   });
 });

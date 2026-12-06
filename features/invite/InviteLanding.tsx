@@ -59,7 +59,14 @@ export function InviteLanding({ token }: { token: string }) {
   }, [still]);
 
   async function startReply() {
-    if (!session?.actor) return setStage("verify");
+    if (!session?.actor && session?.demoGuest) {
+      // Demo: no email code. Start a guest session and go straight to writing.
+      try {
+        await api("/api/auth/guest/demo", { method: "POST", body: {} });
+      } catch {
+        return setStage("verify");
+      }
+    } else if (!session?.actor) return setStage("verify");
     await redeemThenCompose();
   }
 

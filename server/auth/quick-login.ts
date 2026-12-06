@@ -77,6 +77,11 @@ export function demoAccounts(env: Record<string, string | undefined> = process.e
   return { key, names };
 }
 
+/** Guests on the hosted demo (or in dev) can reply without an email code. Never on a real deployment. */
+export function demoGuestAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  return demoAccounts(env) !== null || env.NODE_ENV !== "production";
+}
+
 /** The listed demo name matching `raw` (case-insensitive), or null. */
 export function pickDemoAccount(raw: string | null | undefined, env: Record<string, string | undefined> = process.env) {
   const demo = demoAccounts(env);

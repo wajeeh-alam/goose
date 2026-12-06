@@ -1,8 +1,10 @@
 "use client";
 /**
- * Sent bottles (spec §2 step 5): a calm countdown and, per route, where the goose is and what
- * happens next. Status only; no popularity counts. Names are the ones the sender already saw on
- * their own release card; an intermediary's own pick stays "someone they know".
+ * Sent bottles (spec §2 step 5): a calm countdown and, per route, the path at a glance
+ * (You → friend → person) with a short status and progress bar. Status only; no popularity counts.
+ * Names are the ones the sender already saw on their own release card, each shown once; an
+ * intermediary's own pick stays "someone they know". Withdrawn and expired bottles fold to one line
+ * (their chats stay in the inbox).
  */
 import { useEffect, useRef, useState } from "react";
 import { BottleJourneyGraph } from "@/features/network/BottleJourneyGraph";
@@ -14,62 +16,46 @@ import { EmptyState } from "./EmptyState";
 const STATUS_TEXT: Record<Bottle["status"], string> = { draft: "Draft", active: "On the water", expired: "Drifted away", withdrawn: "Withdrawn" };
 
 type Tone = "waiting" | "action" | "done" | "quiet";
-type Line = { title: string; detail: string; tone: Tone; step: number };
+/** One route at a glance: the hops (each name once), a short status and how far along it is. */
+export type RouteLine = { hops: string[]; status: string; tone: Tone; step: number; steps: number; detail?: string };
 
-/** The four stages a route moves through, for the little progress dots. */
-const STEPS_IN_APP = ["Delivered", "Opened", "Replied"];
-const STEPS_FORWARDED = ["Asked a friend", "Invitation shared", "Opened", "Replied"];
-
-export function describeRoute(r: RouteStatus): Line {
-  const via = r.via ?? "a friend";
-  const who = r.target ?? (r.channel === "forwarded" ? `someone ${via} knows` : "them");
+export function describeRoute(r: RouteStatus): RouteLine {
   if (r.channel === "in_app") {
+    const hops = [r.target ?? "them"];
+    const at = (status: string, tone: Tone, step: number): RouteLine => ({ hops, status, tone, step, steps: 3 });
     switch (r.status) {
       case "sent":
-        return { title: `Delivered to ${who} in Goose`, detail: "It's in their inbox. Nothing for you to do: Goose flies back when they reply.", tone: "waiting", step: 0 };
+        return { ...at("Delivered", "waiting", 0), detail: "It's in their inbox" };
       case "opened":
-        return { title: `${cap(who)} opened it`, detail: "Waiting for their reply.", tone: "waiting", step: 1 };
+        return at("Opened", "waiting", 1);
       case "replied":
-        return { title: `${cap(who)} replied`, detail: "Your chat is open.", tone: "done", step: 2 };
+        return at("Replied", "done", 2);
       case "passed":
-        return { title: `${cap(who)} passed this time`, detail: "No reason is shared, and that's fine.", tone: "quiet", step: 0 };
+        return at("Passed", "quiet", 0);
       default:
-        return { title: "Expired", detail: "The message drifted away before a reply.", tone: "quiet", step: 0 };
+        return at("Expired", "quiet", 0);
     }
   }
+  const via = r.via ?? "a friend";
+  const hops = [via, r.target ?? "someone they know"];
+  const at = (status: string, tone: Tone, step: number): RouteLine => ({ hops, status, tone, step, steps: 4 });
   switch (r.status) {
     case "pending_forward":
-      return {
-        title: `Waiting for ${via} to pass it on${r.target ? ` to ${r.target}` : ""}`,
-        detail: `${via} has a request in their Goose inbox. They confirm they know them, then share a private invitation. You don't need to do anything.`,
-        tone: "action",
-        step: 0,
-      };
+      return at("Asked to pass on", "action", 0);
     case "link_issued":
-      return { title: `${via} made an invitation for ${who}`, detail: `${via} shares it in their own DM. Waiting for it to be opened.`, tone: "waiting", step: 1 };
+      return at("Invite shared", "waiting", 1);
     case "sent":
     case "opened":
-      return { title: `${cap(who)} opened the invitation`, detail: "Waiting for their reply.", tone: "waiting", step: 2 };
+      return at("Opened", "waiting", 2);
     case "replied":
-      return { title: `${cap(who)} replied`, detail: "Your chat is open.", tone: "done", step: 3 };
+      return at("Replied", "done", 3);
     case "declined":
-      return { title: `${via} didn't pass it on`, detail: "No reason is shared, and that's fine.", tone: "quiet", step: 0 };
+      return at("Not passed on", "quiet", 0);
     case "passed":
-      return { title: `${cap(who)} passed this time`, detail: "No reason is shared, and that's fine.", tone: "quiet", step: 2 };
+      return at("Passed", "quiet", 2);
     default:
-      return { title: "Expired", detail: "The message drifted away before a reply.", tone: "quiet", step: 0 };
+      return at("Expired", "quiet", 0);
   }
-}
-
-/** One line on what happens next for the whole bottle. */
-export function nextStep(routes: RouteStatus[]): string | null {
-  if (!routes.length) return null;
-  if (routes.some((r) => r.status === "replied")) return "A reply came back. Open the chat below.";
-  const waitingOn = [...new Set(routes.filter((r) => r.status === "pending_forward").map((r) => r.via ?? "a friend"))];
-  if (waitingOn.length) return `Next: ${list(waitingOn)} ${waitingOn.length === 1 ? "passes" : "pass"} it on. Goose comes back when someone replies.`;
-  if (routes.some((r) => r.status === "link_issued")) return "Next: the invitation gets opened. Goose comes back when someone replies.";
-  if (routes.some((r) => r.status === "sent" || r.status === "opened")) return "Delivered. Goose comes back when someone replies.";
-  return "No open routes left on this one.";
 }
 
 export function SentPanel({
@@ -94,13 +80,22 @@ export function SentPanel({
     const t = setInterval(() => tick((n) => n + 1), 30_000);
     return () => clearInterval(t);
   }, []);
+  // Withdrawn and expired bottles can be cleared from the panel. Hidden on this device only; nothing is deleted.
+  // The panel only renders in the browser, after the session loads, so reading storage here is safe.
+  const [hidden, setHidden] = useState<string[]>(readHidden);
+  const remove = (id: string) => {
+    const next = [...new Set([...hidden, id])].slice(-HIDDEN_CAP);
+    setHidden(next);
+    writeHidden(next);
+  };
+  const shown = bottles.filter((b) => b.status === "active" || !hidden.includes(b.id));
 
-  if (bottles.length === 0) return <EmptyState title="No bottles on the water" line="Tell Goose who you'd like to meet. Each message you send waits here until it's answered or drifts away." action="Tell Goose" />;
+  if (shown.length === 0) return <EmptyState title="No bottles on the water" line="Tell Goose who you'd like to meet. Each message you send waits here until it's answered or drifts away." action="Tell Goose" />;
   return (
     <ul className="space-y-3">
-      {bottles.map((b) => (
+      {shown.map((b) => (
         <li key={b.id} className="paper rounded-2xl p-3 text-sm">
-          <p className="line-clamp-2">{b.body}</p>
+          <p className={b.status === "active" ? "line-clamp-2" : "line-clamp-1 text-ui-muted"}>{b.body}</p>
           <div className="mt-1.5 flex items-center justify-between text-xs text-ui-muted">
             <span>
               {STATUS_TEXT[b.status]}
@@ -111,8 +106,13 @@ export function SentPanel({
                 Withdraw
               </button>
             )}
+            {(b.status === "withdrawn" || b.status === "expired") && (
+              <button type="button" onClick={() => remove(b.id)} className="underline underline-offset-2 hover:text-ui-ink focus-visible:outline-deep-water">
+                Remove
+              </button>
+            )}
           </div>
-          {loadRoutes && <Routes bottleId={b.id} body={b.body} load={loadRoutes} refreshKey={refreshKey} onOpenConversation={onOpenConversation} />}
+          {loadRoutes && b.status === "active" && <Routes bottleId={b.id} body={b.body} load={loadRoutes} refreshKey={refreshKey} onOpenConversation={onOpenConversation} />}
         </li>
       ))}
     </ul>
@@ -133,37 +133,34 @@ function Routes({ bottleId, body, load, refreshKey, onOpenConversation }: { bott
   }, [bottleId, load, refreshKey]);
   if (!routes) return <p className="mt-2 text-xs text-ui-muted">Checking where your goose went…</p>;
   if (!routes.length) return null;
-  const next = nextStep(routes);
   return (
     <div className="mt-2.5 border-t border-ui-muted/15 pt-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-ui-muted">Where your goose went</p>
-        <button type="button" onClick={() => setMapOpen(true)} className="text-xs text-ui-muted underline underline-offset-2 hover:text-ui-ink focus-visible:outline-deep-water">
-          Journey map
-        </button>
-      </div>
       {mapOpen && <JourneyOverlay body={body} routes={routes} onClose={() => setMapOpen(false)} />}
-      {next && <p className="mt-1 text-sm font-medium text-ui-ink">{next}</p>}
-      <ul className="mt-2 space-y-2">
+      <ul className="space-y-1.5">
         {routes.map((r) => {
           const line = describeRoute(r);
-          const steps = r.channel === "in_app" ? STEPS_IN_APP : STEPS_FORWARDED;
           return (
-            <li key={r.deliveryId} className={`rounded-xl px-3 py-2 ${line.tone === "action" ? "bg-sunset-apricot/20 ring-1 ring-sunset-apricot/40" : line.tone === "done" ? "bg-moss-accent/15" : "bg-goose-cream/60"} ${line.tone === "quiet" ? "opacity-70" : ""}`}>
-              <div className="flex items-start gap-2">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium leading-snug">{line.title}</span>
-                  <span className="mt-0.5 block text-xs leading-snug text-ui-muted">{line.detail}</span>
-                </span>
-                <span className="shrink-0 paper-chip px-2 py-0.5 text-[10px] font-medium text-ui-muted">{r.channel === "in_app" ? "In Goose" : "Via a friend"}</span>
+            <li key={r.deliveryId} className={`rounded-xl px-2.5 py-2 ${line.tone === "action" ? "bg-sunset-apricot/20 ring-1 ring-sunset-apricot/40" : line.tone === "done" ? "bg-moss-accent/15" : "bg-goose-cream/60"} ${line.tone === "quiet" ? "opacity-60" : ""}`}>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <Hop name="You" you />
+                {line.hops.map((h, i) => (
+                  <span key={h} className={`flex items-center gap-1.5 ${i === line.hops.length - 1 ? "min-w-0" : "shrink-0"}`}>
+                    <span aria-hidden className="text-ui-muted">→</span>
+                    <Hop name={h} />
+                  </span>
+                ))}
               </div>
-              {line.tone !== "quiet" && (
-                <ol className="mt-1.5 flex items-center gap-1" aria-label={`Step ${line.step + 1} of ${steps.length}: ${steps[line.step]}`}>
-                  {steps.map((s, i) => (
-                    <li key={s} title={s} className={`h-1 flex-1 rounded-full ${i <= line.step ? (line.tone === "done" ? "bg-moss-accent" : "bg-sunset-apricot") : "bg-ui-muted/20"}`} />
-                  ))}
-                </ol>
-              )}
+              {line.detail && <p className="mt-1 text-xs text-ui-muted">{line.detail}</p>}
+              <div className="mt-1.5 flex items-center gap-2">
+                {line.tone !== "quiet" && (
+                  <ol className="flex flex-1 items-center gap-1" aria-label={`Step ${line.step + 1} of ${line.steps}`}>
+                    {Array.from({ length: line.steps }, (_, i) => (
+                      <li key={i} className={`h-1 flex-1 rounded-full ${i <= line.step ? (line.tone === "done" ? "bg-moss-accent" : "bg-sunset-apricot") : "bg-ui-muted/20"}`} />
+                    ))}
+                  </ol>
+                )}
+                <span className="ml-auto shrink-0 text-xs font-medium text-ui-muted">{line.status}</span>
+              </div>
               {r.status === "replied" && r.conversationId && onOpenConversation && (
                 <button type="button" onClick={() => onOpenConversation(r.conversationId!)} className="mt-2 paper-btn paper-btn-teal px-3 py-1">
                   Open chat
@@ -173,7 +170,23 @@ function Routes({ bottleId, body, load, refreshKey, onOpenConversation }: { bott
           );
         })}
       </ul>
+      <button type="button" onClick={() => setMapOpen(true)} className="mt-2 text-xs text-ui-muted underline underline-offset-2 hover:text-ui-ink focus-visible:outline-deep-water">
+        Journey map
+      </button>
     </div>
+  );
+}
+
+/** A person on the route: an initial bubble and their name, shown once. "You" is the bubble alone. */
+function Hop({ name, you = false }: { name: string; you?: boolean }) {
+  const initial = you ? "You" : name.replace(/^@/, "").charAt(0).toUpperCase() || "?";
+  return (
+    <span className={`flex items-center gap-1 ${you ? "shrink-0" : "min-w-0"}`} title={name}>
+      <span aria-hidden={!you} className={`grid h-5 shrink-0 place-items-center rounded-full text-[10px] font-semibold ${you ? "bg-water-teal px-1.5 text-white" : "w-5 bg-sunset-apricot/60 text-ui-ink"}`}>
+        {initial}
+      </span>
+      {!you && <span className="truncate text-sm font-medium">{name}</span>}
+    </span>
   );
 }
 
@@ -205,5 +218,24 @@ function JourneyOverlay({ body, routes, onClose }: { body: string; routes: Route
   );
 }
 
-const cap = (s: string) => (s.startsWith("@") ? s : s.charAt(0).toUpperCase() + s.slice(1));
-const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
+
+const HIDDEN_KEY = "goose.sent.hidden";
+const HIDDEN_CAP = 200;
+
+function readHidden(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const v = JSON.parse(window.localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeHidden(ids: string[]) {
+  try {
+    window.localStorage.setItem(HIDDEN_KEY, JSON.stringify(ids));
+  } catch {
+    /* storage may be unavailable */
+  }
+}
