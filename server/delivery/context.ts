@@ -6,14 +6,15 @@
  * tests only, in-memory.
  */
 import { getAuthContext, type AuthContext } from "@/server/auth/context";
+import { appUrl as publicAppUrl } from "@/server/public-url";
 import { RealMessagingService } from "@/server/messaging/service";
 import { PgBottleRepo } from "@/server/bottles/pg-repo";
 import { PgDeliveryStore } from "./pg-store";
 import { RealDeliveryService } from "./service";
 import { InMemoryBottleReader, InMemoryDeliveryStore, type BottleReader, type DeliveryStore } from "./store";
 
-/** Links in invite text. Without NEXT_PUBLIC_APP_URL, the port this server listens on (`next dev -p` sets PORT). */
-export const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || `http://localhost:${process.env.PORT || 3000}`;
+/** Links in invite text: NEXT_PUBLIC_APP_URL, or in dev this computer's Wi-Fi address so phones can open them. */
+export const appUrl = () => publicAppUrl();
 
 export function createDeliveryContext(auth: AuthContext, opts: { appUrl?: () => string; bottles?: BottleReader; store?: DeliveryStore } = {}) {
   const store: DeliveryStore = opts.store ?? (auth.rpc ? new PgDeliveryStore(auth.rpc) : new InMemoryDeliveryStore());

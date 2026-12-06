@@ -28,6 +28,8 @@ export type SessionInfo = {
     instagramHandle: string | null; discoverable: boolean; deliveryOptIn: boolean; isFixture: boolean;
   };
   devMode: boolean;
+  /** Names offered as one-tap demo sign-ins on the login page (hosted demo only). */
+  demoAccounts?: string[];
 };
 
 export const getSession = () => api<SessionInfo>("/api/auth/session");

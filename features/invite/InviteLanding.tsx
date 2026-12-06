@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { newId } from "@/lib/device";
 import { motion, useReducedMotion } from "motion/react";
 import { api, ApiError, getSession, type SessionInfo } from "@/features/onboarding/api";
 import { GuestVerify } from "@/features/onboarding/GuestVerify";
@@ -26,7 +27,7 @@ export function InviteLanding({ token }: { token: string }) {
   const [showHow, setShowHow] = useState(false);
   const [ctaReady, setCtaReady] = useState(false);
   const [reply, setReply] = useState("");
-  const [nonce] = useState(() => crypto.randomUUID());
+  const [nonce] = useState(() => newId());
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [keep, setKeep] = useState(false);

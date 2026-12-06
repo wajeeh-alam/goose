@@ -1,5 +1,6 @@
 import { currentSession, getAuthContext, handle } from "@/server/auth";
 import { isProduction } from "@/server/auth/session";
+import { demoAccounts } from "@/server/auth/quick-login";
 
 /** Who am I? Returns the actor plus a minimal view of my profile. */
 export const GET = handle(async () => {
@@ -15,5 +16,7 @@ export const GET = handle(async () => {
       instagramHandle: profile.instagramHandle, discoverable: profile.discoverable, deliveryOptIn: profile.deliveryOptIn, isFixture: profile.isFixture,
     },
     devMode: !isProduction(),
+    // One-tap demo sign-ins for the login page (names only; never the key).
+    demoAccounts: demoAccounts()?.names ?? [],
   });
 });

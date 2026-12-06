@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { newId } from "@/lib/device";
 import type { Message } from "@/shared/contracts";
 import { api, ApiError } from "@/features/onboarding/api";
 import { useGooseEvents } from "./useGooseEvents";
@@ -70,7 +71,7 @@ export function Conversation({
     e.preventDefault();
     const body = draft.trim();
     if (!body) return;
-    const p: Pending = { nonce: crypto.randomUUID(), body, state: "sending" };
+    const p: Pending = { nonce: newId(), body, state: "sending" };
     setPending((xs) => [...xs, p]);
     setDraft("");
     void deliver(p);

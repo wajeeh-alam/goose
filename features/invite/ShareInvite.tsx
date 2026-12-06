@@ -9,6 +9,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { encodeQr } from "@/lib/qr";
+import { copyText } from "@/lib/device";
 import { INVITE_OPTION_LABELS, inviteText, type InviteOption } from "@/server/delivery/invite-copy";
 
 export type SavedInvite = {
@@ -87,13 +88,7 @@ export function ShareInvite({ invite, option, showLabel = true }: { invite: Save
 
   async function copy(what: "message" | "link") {
     const value = what === "message" ? text : url;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(what);
-    } catch {
-      // Clipboard blocked (e.g. plain http on a phone): select the text so it can be copied by hand.
-      window.prompt("Copy this:", value);
-    }
+    if (await copyText(value)) setCopied(what);
   }
 
   return (
