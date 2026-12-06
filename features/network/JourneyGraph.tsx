@@ -14,7 +14,7 @@ const PHASE_FILL: Record<IslandState["phase"], string> = {
 };
 
 type DotData = { label: string; size: number; fill: string; stroke?: string; labelAbove?: boolean; muted?: boolean };
-type DotNode = Node<DotData, "dot">;
+export type DotNode = Node<DotData, "dot">;
 
 /** Both handles sit at the circle's centre, so edges run centre to centre. */
 const centre = { top: "50%", left: "50%", transform: "translate(-50%, -50%)", opacity: 0, width: 1, height: 1, minWidth: 0, minHeight: 0, border: 0 };
@@ -34,7 +34,8 @@ function Dot({ data }: NodeProps<DotNode>) {
   );
 }
 
-const nodeTypes: NodeTypes = { dot: Dot };
+/** Shared with the sent-bottle graph so both look the same. */
+export const nodeTypes: NodeTypes = { dot: Dot };
 
 /**
  * Journey graph (React Flow): you → (friend or mutual) → suggested person. Research paths are
