@@ -10,9 +10,6 @@ import { MatchResearchPanel } from "@/features/world/islands/MatchResearchPanel"
 import { routeLine, whyBullets } from "./matchCopy";
 import { useAutoGrow } from "./useAutoGrow";
 
-/** The message grows to show all of it, up to 40% of the screen; the card scrolls beyond that. */
-const bodyMaxPx = () => Math.max(120, Math.round(window.innerHeight * 0.4));
-
 function InkIcon({ kind }: { kind: "people" | "clock" }) {
   return (
     <svg viewBox="0 0 20 20" className="size-4 shrink-0 text-deep-water" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -55,7 +52,8 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
   const [editExpiry, setEditExpiry] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
-  useAutoGrow(bodyRef, state.body, bodyMaxPx);
+  // The whole message always shows; on a short screen the card scrolls, never a box inside it.
+  useAutoGrow(bodyRef, state.body, Number.POSITIVE_INFINITY);
   const { result } = state;
   if (!result) return null;
   const releasing = state.phase === "releasing";
@@ -70,7 +68,7 @@ export function ReleaseCard({ state, dispatch, onRelease, blocker, research = fa
       className="pointer-events-auto mx-auto flex max-h-[60dvh] w-full max-w-md flex-col overflow-hidden paper rounded-[1.75rem] md:max-h-[calc(100dvh-5rem)] text-ui-ink"
     >
       {/* On phones the card is capped so the islands stay in view; the details scroll, the button doesn't. */}
-      <div className="min-h-0 overflow-y-auto px-5 pt-4">
+      <div className="min-h-0 overflow-y-auto px-5 pt-4 [scrollbar-gutter:stable]">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-xl">{empty ? "No one to carry this to yet" : "Your message is ready"}</h2>
           {isFixture && <span className="rounded-full bg-lavender-haze/40 px-2 py-0.5 text-[10px] text-ui-ink">demo data</span>}
