@@ -17,7 +17,7 @@ const STATUS_TEXT: Record<Bottle["status"], string> = { draft: "Draft", active: 
 
 type Tone = "waiting" | "action" | "done" | "quiet";
 /** One route at a glance: the hops (each name once), a short status and how far along it is. */
-export type RouteLine = { hops: string[]; status: string; tone: Tone; step: number; steps: number };
+export type RouteLine = { hops: string[]; status: string; tone: Tone; step: number; steps: number; detail?: string };
 
 export function describeRoute(r: RouteStatus): RouteLine {
   if (r.channel === "in_app") {
@@ -25,7 +25,7 @@ export function describeRoute(r: RouteStatus): RouteLine {
     const at = (status: string, tone: Tone, step: number): RouteLine => ({ hops, status, tone, step, steps: 3 });
     switch (r.status) {
       case "sent":
-        return at("Delivered", "waiting", 0);
+        return { ...at("Delivered", "waiting", 0), detail: "It's in their inbox" };
       case "opened":
         return at("Opened", "waiting", 1);
       case "replied":
@@ -136,6 +136,7 @@ function Routes({ bottleId, body, load, refreshKey, onOpenConversation }: { bott
                   </span>
                 ))}
               </div>
+              {line.detail && <p className="mt-1 text-xs text-ui-muted">{line.detail}</p>}
               <div className="mt-1.5 flex items-center gap-2">
                 {line.tone !== "quiet" && (
                   <ol className="flex flex-1 items-center gap-1" aria-label={`Step ${line.step + 1} of ${line.steps}`}>

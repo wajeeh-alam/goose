@@ -6,7 +6,7 @@ const route = (r: Partial<RouteStatus>): RouteStatus => ({ deliveryId: "d1", cha
 
 describe("describeRoute", () => {
   it("shows an in-app route as one hop with a short status", () => {
-    expect(describeRoute(route({ target: "Theo G" }))).toMatchObject({ hops: ["Theo G"], status: "Delivered", step: 0, steps: 3 });
+    expect(describeRoute(route({ target: "Theo G" }))).toMatchObject({ hops: ["Theo G"], status: "Delivered", detail: "It's in their inbox", step: 0, steps: 3 });
   });
 
   it("shows a forwarded route as friend then person, each name once", () => {
