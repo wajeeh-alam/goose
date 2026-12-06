@@ -4,7 +4,8 @@
  * happens next. Status only; no popularity counts. Names are the ones the sender already saw on
  * their own release card; an intermediary's own pick stays "someone they know".
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { BottleJourneyGraph } from "@/features/network/BottleJourneyGraph";
 import type { Bottle } from "@/shared/contracts";
 import { formatRemaining } from "@/server/bottles/expiry";
 import type { RouteStatus } from "@/server/delivery/service";
@@ -111,15 +112,16 @@ export function SentPanel({
               </button>
             )}
           </div>
-          {loadRoutes && <Routes bottleId={b.id} load={loadRoutes} refreshKey={refreshKey} onOpenConversation={onOpenConversation} />}
+          {loadRoutes && <Routes bottleId={b.id} body={b.body} load={loadRoutes} refreshKey={refreshKey} onOpenConversation={onOpenConversation} />}
         </li>
       ))}
     </ul>
   );
 }
 
-function Routes({ bottleId, load, refreshKey, onOpenConversation }: { bottleId: string; load: (id: string) => Promise<RouteStatus[]>; refreshKey: number; onOpenConversation?: (id: string) => void }) {
+function Routes({ bottleId, body, load, refreshKey, onOpenConversation }: { bottleId: string; body: string; load: (id: string) => Promise<RouteStatus[]>; refreshKey: number; onOpenConversation?: (id: string) => void }) {
   const [routes, setRoutes] = useState<RouteStatus[] | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
   useEffect(() => {
     let live = true;
     load(bottleId)
@@ -134,7 +136,13 @@ function Routes({ bottleId, load, refreshKey, onOpenConversation }: { bottleId: 
   const next = nextStep(routes);
   return (
     <div className="mt-2.5 border-t border-ui-muted/15 pt-2.5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-ui-muted">Where your goose went</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-ui-muted">Where your goose went</p>
+        <button type="button" onClick={() => setMapOpen(true)} className="text-xs text-ui-muted underline underline-offset-2 hover:text-ui-ink focus-visible:outline-deep-water">
+          Journey map
+        </button>
+      </div>
+      {mapOpen && <JourneyOverlay body={body} routes={routes} onClose={() => setMapOpen(false)} />}
       {next && <p className="mt-1 text-sm font-medium text-ui-ink">{next}</p>}
       <ul className="mt-2 space-y-2">
         {routes.map((r) => {
@@ -165,6 +173,34 @@ function Routes({ bottleId, load, refreshKey, onOpenConversation }: { bottleId: 
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** The journey map floats over the lake, like the release card. Esc or Close returns to the panel. */
+function JourneyOverlay({ body, routes, onClose }: { body: string; routes: RouteStatus[]; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="journey-title" className="fixed inset-x-3 top-16 z-50 mx-auto max-w-2xl paper rounded-3xl p-4 text-ui-ink sm:top-20">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id="journey-title" className="font-display text-xl">Your goose&apos;s journey</h2>
+          <p className="line-clamp-1 text-xs text-ui-muted">&ldquo;{body}&rdquo;</p>
+        </div>
+        <button ref={closeRef} type="button" onClick={onClose} className="paper-btn paper-btn-cream px-3 py-1 text-sm">
+          Close
+        </button>
+      </div>
+      <div className="mt-2">
+        <BottleJourneyGraph routes={routes} />
+      </div>
+      <p className="mt-1 text-xs text-ui-muted">Only the real hops: you, the friend each route goes through, and the people your goose was sent to. People research looked at but didn&apos;t keep are never shown.</p>
     </div>
   );
 }
