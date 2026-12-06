@@ -32,7 +32,12 @@ export function summarizeReach(candidates: Candidate[], selectedIds: Iterable<st
   };
 }
 
-/** Default selection: strong candidates first, capped at the fanout max. */
+/**
+ * Default selection: the strong matches, capped at the fanout max. With none, the closest people
+ * discovery offered (they have evidence; the sender still sees and can untick each one).
+ */
 export function defaultSelection(candidates: Candidate[], max = 5): string[] {
-  return candidates.filter((c) => c.isStrong).slice(0, max).map((c) => c.candidateRowId);
+  const strong = candidates.filter((c) => c.isStrong);
+  const pick = strong.length ? strong : candidates.filter((c) => c.evidence.length > 0);
+  return pick.slice(0, max).map((c) => c.candidateRowId);
 }
